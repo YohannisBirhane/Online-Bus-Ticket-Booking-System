@@ -375,6 +375,7 @@ FodyWeavers.xsd
 # Android & Gradle (MobileApp)
 # ==========================================
 .gradle/
+.kotlin/
 **/build/
 local.properties
 captures/
@@ -386,6 +387,14 @@ captures/
 *.dex
 *.keystore
 *.jks
+*.hprof
+
+# ==========================================
+# App Session & Runtime States
+# ==========================================
+[Ss]ession-state/
+session-state/
+
 
 # ==========================================
 # OS Generated Files
