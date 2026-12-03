@@ -1,3 +1,16 @@
 <resources>
     <string name="app_name">BusBookingMobile</string>
+    <string name="signup_title">Passenger Sign Up</string>
+    <string name="signup_subtitle">Create your account to book bus tickets</string>
+    <string name="full_name_hint">Full Name</string>
+    <string name="email_hint">Email Address</string>
+    <string name="phone_hint">Phone Number</string>
+    <string name="password_hint">Password</string>
+    <string name="confirm_password_hint">Confirm Password</string>
+    <string name="gender_prompt">Select Gender</string>
+    <string name="gender_male">Male</string>
+    <string name="gender_female">Female</string>
+    <string name="gender_other">Other</string>
+    <string name="signup_button">Sign Up</string>
+    <string name="already_have_account">Already have an account? Login</string>
 </resources>
