@@ -4,6 +4,7 @@
     <color name="white">#FFFFFFFF</color>
     <color name="brand_navy">#142B45</color>
     <color name="brand_teal">#087F78</color>
+    <color name="brand_teal_light">#E3F3F1</color>
     <color name="brand_coral">#F28C63</color>
     <color name="screen_background">#F3F6FA</color>
     <color name="card_surface">#FFFFFFFF</color>

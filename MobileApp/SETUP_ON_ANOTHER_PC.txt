@@ -28,7 +28,7 @@ database and continue to step 3.
 
 If it does not exist, transfer the original SQL script or a database backup to
 the new PC and create/restore the database there. The API also ensures a
-"Passenger" row exists in dbo.Roles when it starts.
+"Passenger", "Driver", and "Admin" row exists in dbo.Roles when it starts.
 
 The API uses Windows Integrated Authentication. Run it as a Windows user that
 can connect to the database and insert into dbo.Roles and dbo.Users.
@@ -46,6 +46,17 @@ If the database uses a different SQL Server instance, update the
 BusTicketDatabase connection string in that appsettings.json file. Keep the
 credentials appropriate for the new PC and ensure the API's Windows user has
 database permissions.
+
+To create the initial Admin and Driver users, run this once from the
+repository root in an interactive PowerShell terminal:
+
+  dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj -- --seed-staff
+
+The local prompt requests their names, emails, Ethiopian phone numbers, and
+passwords. Password input is hidden; only password hashes are stored. It also
+requests the Driver's license number and future expiry date and writes the
+Driver profile to dbo.Drivers. Keep passwords out of source code and chat. The
+command exits after creating both accounts; then start the API normally.
 
 Open PowerShell at the repository root and run:
 
@@ -85,6 +96,8 @@ tcp:5000 tcp:5000` for the phone's serial.
 ----------------------
 
 Open MobileApp in Android Studio, select the connected phone, and click Run.
+The app opens on the login screen; Passenger users can go to signup, and login
+opens the dashboard for the account's role with the user's name.
 The app sends signup requests to:
 
   http://127.0.0.1:5000/api/auth/signup
