@@ -2,4 +2,15 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="brand_navy">#142B45</color>
+    <color name="brand_teal">#087F78</color>
+    <color name="brand_coral">#F28C63</color>
+    <color name="screen_background">#F3F6FA</color>
+    <color name="card_surface">#FFFFFFFF</color>
+    <color name="card_border">#E3EAF1</color>
+    <color name="ink">#172B43</color>
+    <color name="ink_muted">#63758A</color>
+    <color name="icon_background">#142B45</color>
+    <color name="bus_window">#61C5BA</color>
+    <color name="bus_body">#FFFDF8</color>
 </resources>

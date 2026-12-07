@@ -6,7 +6,7 @@ The Debre Berhan Bus Service Mobile Application is part of the Online Bus Ticket
 
 ## User Information
 
-The users table stores user information, including full name, email, password hash, profile image, gender, account status, and creation date.
+The users table stores a role ID, full name, email, password hash, phone number, optional profile image, account status, and creation and update timestamps. It has no gender column.
 
 ## Bus and Trip Information
 
@@ -51,3 +51,46 @@ Booking cancellation is handled by passengers and supervisors. Every route start
 
 
 **Debre Berhan Bus Service**
+
+## Passenger mobile signup
+
+The Android client is written in Kotlin and its screens are XML layouts in
+`app/src/main/res/layout`. The signup form follows the SQL Server `dbo.Users`
+schema: full name, email, phone number, and password. The schema has no gender
+column, so the form does not ask for or send gender. The API assigns the
+Passenger role itself; the phone cannot choose another role.
+
+The small .NET API in `..\BusBooking.Api` is the only component that connects
+to SQL Server. It uses the current Windows user's integrated authentication to
+connect to `(localdb)\MSSQLLocalDB`, stores a PBKDF2 password hash, and creates
+the `Passenger` row in `dbo.Roles` if it is missing.
+
+### Run on a USB-connected Android phone
+
+1. Start the API from the repository root in PowerShell:
+
+   ```powershell
+   dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj
+   ```
+
+   The API listens only on `127.0.0.1:5000`. Check that it can reach LocalDB
+   by opening `http://127.0.0.1:5000/health` on the PC.
+
+2. Enable USB debugging, connect and authorize the phone, then forward the
+   phone's local port to the PC using Android SDK Platform Tools:
+
+   ```powershell
+   & 'C:\Androisstudio\platform-tools\adb.exe' reverse tcp:5000 tcp:5000
+   ```
+
+   This path matches this PC's Android SDK (`sdk.dir` in
+   `MobileApp\local.properties`); adjust it if your SDK is installed elsewhere.
+   Re-run this command after reconnecting the phone. `adb reverse --list` shows
+   active forwards.
+
+3. Open `MobileApp` in Android Studio, select the connected phone, and run the
+   app. Signups are sent to `http://127.0.0.1:5000/api/auth/signup` and saved in
+   `BusTicketManagementDB.dbo.Users`.
+
+The HTTP endpoint is intended for local USB testing only. Do not expose it to
+the network or use this development connection for production.

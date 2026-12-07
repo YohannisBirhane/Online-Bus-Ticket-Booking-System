@@ -1,16 +1,22 @@
 <resources>
-    <string name="app_name">BusBookingMobile</string>
-    <string name="signup_title">Passenger Sign Up</string>
-    <string name="signup_subtitle">Create your account to book bus tickets</string>
-    <string name="full_name_hint">Full Name</string>
-    <string name="email_hint">Email Address</string>
-    <string name="phone_hint">Phone Number</string>
+    <string name="app_name">Debre Berhan Bus</string>
+    <string name="app_logo_description">Debre Berhan Bus logo</string>
+    <string name="home_title">Travel with confidence</string>
+    <string name="home_subtitle">Simple journeys start with a better way to book.</string>
+    <string name="home_card_title">Your next trip starts here</string>
+    <string name="home_card_subtitle">Create a passenger account to explore routes, reserve your seat, and keep your tickets close.</string>
+    <string name="home_footer">Debre Berhan Bus Service</string>
+    <string name="signup_title">A better trip begins with you</string>
+    <string name="signup_subtitle">Create your passenger account and get ready to go.</string>
+    <string name="signup_section_title">Create account</string>
+    <string name="signup_section_subtitle">Your details help us manage your bookings.</string>
+    <string name="full_name_hint">Full name</string>
+    <string name="email_hint">Email address</string>
+    <string name="phone_hint">Phone number</string>
     <string name="password_hint">Password</string>
-    <string name="confirm_password_hint">Confirm Password</string>
-    <string name="gender_prompt">Select Gender</string>
-    <string name="gender_male">Male</string>
-    <string name="gender_female">Female</string>
-    <string name="gender_other">Other</string>
-    <string name="signup_button">Sign Up</string>
-    <string name="already_have_account">Already have an account? Login</string>
+    <string name="confirm_password_hint">Confirm password</string>
+    <string name="password_guidance">Use at least 8 characters, including a letter and a number.</string>
+    <string name="signup_button">Create passenger account</string>
+    <string name="already_have_account">Back to welcome</string>
+    <string name="signup_privacy_note">Your password is securely hashed before it is stored.</string>
 </resources>

@@ -3,6 +3,7 @@ package com.busbooking.mobile
 import android.os.Bundle
 import android.view.View
 import android.widget.ProgressBar
+import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -78,11 +79,7 @@ class SignUpActivity : AppCompatActivity() {
                 is SignUpState.Idle, is SignUpState.Loading -> Unit
                 is SignUpState.Invalid -> showFieldErrors(state.fieldErrors)
                 is SignUpState.Success -> {
-                    Snackbar.make(
-                        findViewById(R.id.signupRoot),
-                        state.response.message,
-                        Snackbar.LENGTH_LONG
-                    ).show()
+                    Toast.makeText(this, state.response.message, Toast.LENGTH_LONG).show()
                     finish()
                 }
                 is SignUpState.Error -> Snackbar.make(
@@ -105,6 +102,8 @@ class SignUpActivity : AppCompatActivity() {
         errors.forEach { (field, message) ->
             findViewById<TextInputLayout>(targets.getValue(field)).error = message
         }
-        targets[errors.keys.firstOrNull()]?.let { findViewById<TextInputLayout>(it).requestFocus() }
+        errors.keys.firstOrNull()?.let { field ->
+            targets[field]?.let { findViewById<TextInputLayout>(it).requestFocus() }
+        }
     }
 }
