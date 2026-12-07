@@ -5,8 +5,8 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.busbooking.mobile.data.UserRepository
+import com.busbooking.mobile.model.PassengerSignUpRequest
 import com.busbooking.mobile.model.SignUpResponse
-import com.busbooking.mobile.model.User
 import kotlinx.coroutines.launch
 
 sealed class SignUpState {
@@ -14,6 +14,7 @@ sealed class SignUpState {
     object Loading : SignUpState()
     data class Success(val response: SignUpResponse) : SignUpState()
     data class Error(val message: String) : SignUpState()
+    data class Invalid(val fieldErrors: Map<SignUpField, String>) : SignUpState()
 }
 
 class SignUpViewModel(private val userRepository: UserRepository = UserRepository()) : ViewModel() {
@@ -25,50 +26,39 @@ class SignUpViewModel(private val userRepository: UserRepository = UserRepositor
         fullName: String,
         email: String,
         phone: String,
-        gender: String,
-        pass: String,
-        confirmPass: String
+        password: String,
+        confirmPassword: String
     ) {
-        // Validation
-        if (fullName.isBlank() || email.isBlank() || phone.isBlank() || gender.isBlank() || pass.isBlank()) {
-            _signUpState.value = SignUpState.Error("Please fill in all required fields")
-            return
-        }
-
-        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            _signUpState.value = SignUpState.Error("Please enter a valid email address")
-            return
-        }
-
-        if (pass.length < 6) {
-            _signUpState.value = SignUpState.Error("Password must be at least 6 characters long")
-            return
-        }
-
-        if (pass != confirmPass) {
-            _signUpState.value = SignUpState.Error("Passwords do not match")
+        val fieldErrors = SignUpFormValidator.validate(
+            fullName = fullName,
+            email = email,
+            phone = phone,
+            password = password,
+            confirmPassword = confirmPassword
+        )
+        if (fieldErrors.isNotEmpty()) {
+            _signUpState.value = SignUpState.Invalid(fieldErrors)
             return
         }
 
         _signUpState.value = SignUpState.Loading
 
         viewModelScope.launch {
-            val user = User(
-                fullName = fullName,
-                email = email,
-                password = pass,
-                phoneNumber = phone,
-                gender = gender,
-                role = "passenger",
-                profileImage = null // Profile image is not necessary in signup; added after login
+            val request = PassengerSignUpRequest(
+                fullName = fullName.trim(),
+                email = email.trim().lowercase(),
+                password = password,
+                phoneNumber = SignUpFormValidator.normalizePhone(phone)
             )
 
-            val result = userRepository.registerPassenger(user)
-            if (result.isSuccess) {
-                _signUpState.value = SignUpState.Success(result.getOrNull()!!)
-            } else {
-                val errorMsg = result.exceptionOrNull()?.localizedMessage ?: "Registration failed. Please check backend connection."
-                _signUpState.value = SignUpState.Error(errorMsg)
+            userRepository.registerPassenger(request)
+                .onSuccess { response ->
+                    _signUpState.value = SignUpState.Success(response)
+                }
+                .onFailure { error ->
+                    _signUpState.value = SignUpState.Error(
+                        error.localizedMessage ?: "Registration failed."
+                    )
             }
         }
     }

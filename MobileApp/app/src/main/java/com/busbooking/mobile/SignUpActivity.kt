@@ -2,19 +2,19 @@ package com.busbooking.mobile
 
 import android.os.Bundle
 import android.view.View
-import android.widget.ArrayAdapter
 import android.widget.ProgressBar
-import android.widget.Spinner
-import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.core.view.WindowInsetsCompat
+import com.busbooking.mobile.viewmodel.SignUpField
 import com.busbooking.mobile.viewmodel.SignUpState
 import com.busbooking.mobile.viewmodel.SignUpViewModel
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 
 class SignUpActivity : AppCompatActivity() {
 
@@ -24,80 +24,87 @@ class SignUpActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_signup)
 
-        // Edge-to-edge support matching MainActivity
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.signupRoot)) { v, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.signupRoot)) { view, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
+            view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
             insets
         }
 
-        setupGenderSpinner()
+        setupInputErrorClearing()
         setupListeners()
         observeViewModel()
     }
 
-    private fun setupGenderSpinner() {
-        val spinner: Spinner = findViewById(R.id.spinnerGender)
-        val genders = arrayOf("Select Gender", "Male", "Female", "Other")
-        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, genders)
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        spinner.adapter = adapter
+    private fun setupInputErrorClearing() {
+        val inputs = listOf(
+            R.id.etFullName to R.id.tilFullName,
+            R.id.etEmail to R.id.tilEmail,
+            R.id.etPhone to R.id.tilPhone,
+            R.id.etPassword to R.id.tilPassword,
+            R.id.etConfirmPassword to R.id.tilConfirmPassword
+        )
+        inputs.forEach { (inputId, layoutId) ->
+            findViewById<TextInputEditText>(inputId).doAfterTextChanged {
+                findViewById<TextInputLayout>(layoutId).error = null
+            }
+        }
     }
 
     private fun setupListeners() {
-        val etFullName = findViewById<TextInputEditText>(R.id.etFullName)
-        val etEmail = findViewById<TextInputEditText>(R.id.etEmail)
-        val etPhone = findViewById<TextInputEditText>(R.id.etPhone)
-        val spinnerGender = findViewById<Spinner>(R.id.spinnerGender)
-        val etPassword = findViewById<TextInputEditText>(R.id.etPassword)
-        val etConfirmPassword = findViewById<TextInputEditText>(R.id.etConfirmPassword)
-        val btnSignUp = findViewById<MaterialButton>(R.id.btnSignUp)
-        val tvLoginLink = findViewById<TextView>(R.id.tvLoginLink)
-
-        btnSignUp.setOnClickListener {
-            val fullName = etFullName.text.toString().trim()
-            val email = etEmail.text.toString().trim()
-            val phone = etPhone.text.toString().trim()
-            val selectedGenderIndex = spinnerGender.selectedItemPosition
-            val gender = if (selectedGenderIndex > 0) spinnerGender.selectedItem.toString() else ""
-            val password = etPassword.text.toString()
-            val confirmPassword = etConfirmPassword.text.toString()
-
-            viewModel.registerPassenger(fullName, email, phone, gender, password, confirmPassword)
+        findViewById<MaterialButton>(R.id.btnSignUp).setOnClickListener {
+            viewModel.registerPassenger(
+                fullName = findViewById<TextInputEditText>(R.id.etFullName).text?.toString().orEmpty(),
+                email = findViewById<TextInputEditText>(R.id.etEmail).text?.toString().orEmpty(),
+                phone = findViewById<TextInputEditText>(R.id.etPhone).text?.toString().orEmpty(),
+                password = findViewById<TextInputEditText>(R.id.etPassword).text?.toString().orEmpty(),
+                confirmPassword = findViewById<TextInputEditText>(R.id.etConfirmPassword).text?.toString().orEmpty()
+            )
         }
 
-        tvLoginLink.setOnClickListener {
-            // Navigate back to login or main activity
+        findViewById<View>(R.id.tvLoginLink).setOnClickListener {
             finish()
         }
     }
 
     private fun observeViewModel() {
         val progressBar = findViewById<ProgressBar>(R.id.progressBar)
-        val btnSignUp = findViewById<MaterialButton>(R.id.btnSignUp)
+        val signUpButton = findViewById<MaterialButton>(R.id.btnSignUp)
 
         viewModel.signUpState.observe(this) { state ->
+            progressBar.visibility = if (state is SignUpState.Loading) View.VISIBLE else View.GONE
+            signUpButton.isEnabled = state !is SignUpState.Loading
+
             when (state) {
-                is SignUpState.Idle -> {
-                    progressBar.visibility = View.GONE
-                    btnSignUp.isEnabled = true
-                }
-                is SignUpState.Loading -> {
-                    progressBar.visibility = View.VISIBLE
-                    btnSignUp.isEnabled = false
-                }
+                is SignUpState.Idle, is SignUpState.Loading -> Unit
+                is SignUpState.Invalid -> showFieldErrors(state.fieldErrors)
                 is SignUpState.Success -> {
-                    progressBar.visibility = View.GONE
-                    btnSignUp.isEnabled = true
-                    Toast.makeText(this, "Passenger account created successfully!", Toast.LENGTH_LONG).show()
+                    Snackbar.make(
+                        findViewById(R.id.signupRoot),
+                        state.response.message,
+                        Snackbar.LENGTH_LONG
+                    ).show()
                     finish()
                 }
-                is SignUpState.Error -> {
-                    progressBar.visibility = View.GONE
-                    btnSignUp.isEnabled = true
-                    Toast.makeText(this, state.message, Toast.LENGTH_LONG).show()
-                }
+                is SignUpState.Error -> Snackbar.make(
+                    findViewById(R.id.signupRoot),
+                    state.message,
+                    Snackbar.LENGTH_LONG
+                ).show()
             }
         }
+    }
+
+    private fun showFieldErrors(errors: Map<SignUpField, String>) {
+        val targets = mapOf(
+            SignUpField.FULL_NAME to R.id.tilFullName,
+            SignUpField.EMAIL to R.id.tilEmail,
+            SignUpField.PHONE to R.id.tilPhone,
+            SignUpField.PASSWORD to R.id.tilPassword,
+            SignUpField.CONFIRM_PASSWORD to R.id.tilConfirmPassword
+        )
+        errors.forEach { (field, message) ->
+            findViewById<TextInputLayout>(targets.getValue(field)).error = message
+        }
+        targets[errors.keys.firstOrNull()]?.let { findViewById<TextInputLayout>(it).requestFocus() }
     }
 }
