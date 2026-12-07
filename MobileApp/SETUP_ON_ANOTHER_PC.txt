@@ -111,3 +111,7 @@ Important
 The API is configured for local USB development and listens on 127.0.0.1.
 Keep the API running while testing. This HTTP setup is for local development
 only; do not expose it to a network or use it as a production deployment.
+
+
+
+run dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj
