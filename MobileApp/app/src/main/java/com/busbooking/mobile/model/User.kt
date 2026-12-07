@@ -21,3 +21,23 @@ data class SignUpResponse(
     @SerializedName("user_id")
     val userId: String?
 )
+
+data class LoginRequest(
+    @SerializedName("email")
+    val email: String,
+    @SerializedName("password")
+    val password: String
+)
+
+data class LoginResponse(
+    @SerializedName("success")
+    val success: Boolean,
+    @SerializedName("message")
+    val message: String,
+    @SerializedName("user_id")
+    val userId: String?,
+    @SerializedName("full_name")
+    val fullName: String?,
+    @SerializedName("role_name")
+    val roleName: String?
+)

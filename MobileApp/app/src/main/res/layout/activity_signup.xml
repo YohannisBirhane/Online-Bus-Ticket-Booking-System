@@ -20,12 +20,11 @@
         android:paddingBottom="32dp">
 
         <ImageView
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:background="@drawable/bg_brand_icon"
+            android:layout_width="88dp"
+            android:layout_height="88dp"
             android:contentDescription="@string/app_logo_description"
-            android:padding="9dp"
-            android:src="@drawable/ic_launcher_foreground" />
+            android:scaleType="fitCenter"
+            android:src="@drawable/app_logo" />
 
         <TextView
             android:id="@+id/tvTitle"
@@ -119,13 +118,18 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:hint="@string/phone_hint">
+                    android:hint="@string/phone_hint"
+                    app:helperText="@string/phone_guidance"
+                    app:helperTextTextColor="@color/ink_muted"
+                    app:prefixText="+251">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/etPhone"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="phone"
+                        android:digits="0123456789"
+                        android:inputType="number"
+                        android:maxLength="9"
                         android:maxLines="1"
                         android:imeOptions="actionNext" />
                 </com.google.android.material.textfield.TextInputLayout>

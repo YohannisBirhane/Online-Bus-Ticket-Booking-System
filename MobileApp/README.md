@@ -52,18 +52,41 @@ Booking cancellation is handled by passengers and supervisors. Every route start
 
 **Debre Berhan Bus Service**
 
-## Passenger mobile signup
+## Mobile login and passenger signup
 
 The Android client is written in Kotlin and its screens are XML layouts in
 `app/src/main/res/layout`. The signup form follows the SQL Server `dbo.Users`
-schema: full name, email, phone number, and password. The schema has no gender
-column, so the form does not ask for or send gender. The API assigns the
-Passenger role itself; the phone cannot choose another role.
+schema: full name, email, Ethiopian phone number, and password. Phone numbers
+must be `+251` followed by exactly nine digits. The schema has no gender
+column, so the form does not ask for or send gender. Public signup always
+assigns the Passenger role; users cannot select a privileged role.
 
 The small .NET API in `..\BusBooking.Api` is the only component that connects
 to SQL Server. It uses the current Windows user's integrated authentication to
-connect to `(localdb)\MSSQLLocalDB`, stores a PBKDF2 password hash, and creates
-the `Passenger` row in `dbo.Roles` if it is missing.
+connect to `(localdb)\MSSQLLocalDB`, stores PBKDF2 password hashes, and ensures
+the Passenger, Driver, and Admin rows exist in `dbo.Roles`. Login verifies the
+password on the API and returns the account name and role for the role-specific
+welcome dashboard.
+
+The app opens on the login screen. Passengers without accounts can open the
+signup form; a successful login opens the Passenger, Driver, or Admin welcome
+dashboard with the user's name.
+
+### Create the initial Driver and Admin accounts
+
+Run this once from the repository root in an interactive PowerShell terminal:
+
+```powershell
+dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj -- --seed-staff
+```
+
+The local prompt asks for the Admin and Driver names, emails, Ethiopian phone
+numbers, and passwords. Password input is hidden and only PBKDF2 hashes are
+stored. It also asks for the Driver's license number and future expiry date
+because `dbo.Drivers` requires that profile. Do not put these passwords in
+source code or share them in chat. The command creates the Admin and Driver
+rows in `dbo.Users` and the Driver profile in `dbo.Drivers`. It exits when
+finished; start the API normally afterward.
 
 ### Run on a USB-connected Android phone
 
@@ -89,8 +112,9 @@ the `Passenger` row in `dbo.Roles` if it is missing.
    active forwards.
 
 3. Open `MobileApp` in Android Studio, select the connected phone, and run the
-   app. Signups are sent to `http://127.0.0.1:5000/api/auth/signup` and saved in
-   `BusTicketManagementDB.dbo.Users`.
+   app. Sign in with an existing account or create a Passenger account. Signup
+   requests go to `/api/auth/signup`; login requests go to `/api/auth/login`.
+   Accounts are saved in `BusTicketManagementDB.dbo.Users`.
 
 The HTTP endpoint is intended for local USB testing only. Do not expose it to
 the network or use this development connection for production.

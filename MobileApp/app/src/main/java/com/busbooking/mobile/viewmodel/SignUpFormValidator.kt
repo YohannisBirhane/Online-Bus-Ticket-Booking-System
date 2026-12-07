@@ -10,7 +10,7 @@ enum class SignUpField {
 
 object SignUpFormValidator {
     private val emailPattern = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")
-    private val phonePattern = Regex("^\\+?[0-9]{7,19}$")
+    private val phonePattern = Regex("^[0-9]{9}$")
 
     fun validate(
         fullName: String,
@@ -22,7 +22,7 @@ object SignUpFormValidator {
         val errors = linkedMapOf<SignUpField, String>()
         val name = fullName.trim()
         val cleanEmail = email.trim()
-        val cleanPhone = normalizePhone(phone)
+        val nationalPhoneNumber = phone.trim()
 
         if (name.length !in 2..100 || name.any {
                 !it.isLetter() && Character.getType(it) != Character.NON_SPACING_MARK.toInt() &&
@@ -36,8 +36,8 @@ object SignUpFormValidator {
             errors[SignUpField.EMAIL] = "Enter a valid email address."
         }
 
-        if (!phonePattern.matches(cleanPhone)) {
-            errors[SignUpField.PHONE] = "Enter a valid phone number with 7–20 digits."
+        if (!phonePattern.matches(nationalPhoneNumber)) {
+            errors[SignUpField.PHONE] = "Enter exactly 9 digits after +251."
         }
 
         if (password.length !in 8..128 ||
@@ -55,5 +55,5 @@ object SignUpFormValidator {
     }
 
     fun normalizePhone(phone: String): String =
-        phone.trim().filter { it.isDigit() || it == '+' }
+        phone.trim().takeIf(phonePattern::matches)?.let { "+251$it" }.orEmpty()
 }

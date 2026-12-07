@@ -13,13 +13,13 @@ class SignUpFormValidatorTest {
         val errors = SignUpFormValidator.validate(
             fullName = "Hana Tesfaye",
             email = "hana@example.com",
-            phone = "+251 911 234 567",
+            phone = "911234567",
             password = "BusTrip123",
             confirmPassword = "BusTrip123"
         )
 
         assertTrue(errors.isEmpty())
-        assertEquals("+251911234567", SignUpFormValidator.normalizePhone("+251 911 234 567"))
+        assertEquals("+251911234567", SignUpFormValidator.normalizePhone("911234567"))
     }
 
     @Test
@@ -48,6 +48,7 @@ class SignUpFormValidatorTest {
         )
 
         assertTrue(errors.containsKey(SignUpField.FULL_NAME))
+        assertTrue(errors.containsKey(SignUpField.PHONE))
         assertTrue(errors.containsKey(SignUpField.PASSWORD))
     }
 }
