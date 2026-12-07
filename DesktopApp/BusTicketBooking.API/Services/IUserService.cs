@@ -1,0 +1,22 @@
+using BusTicketBooking.API.DTOs;
+
+namespace BusTicketBooking.API.Services;
+
+public interface IUserService
+{
+    Task<AuthResponseDto> RegisterAsync(RegisterDto dto);
+    Task<AuthResponseDto> LoginAsync(LoginDto dto);
+    Task<ServiceResult<UserAuthDto>> GetProfileAsync(string userIdentifier);
+    Task<ServiceResult<object?>> ChangePasswordAsync(string userIdentifier, ChangePasswordDto dto);
+
+    // Admin User Management
+    Task<IReadOnlyList<AdminUserDto>> GetAllUsersAsync(string? role = null, string? status = null, string? search = null);
+    Task<UserSummaryDto> GetSummaryAsync();
+    Task<IReadOnlyList<AdminUserDto>> GetActiveDriversAsync();
+    Task<ServiceResult<AdminUserDto>> GetByIdAsync(string idOrCode);
+    Task<ServiceResult<AdminUserDto>> CreateUserAsync(CreateUserDto dto);
+    Task<ServiceResult<AdminUserDto>> UpdateUserAsync(string idOrCode, UpdateUserDto dto);
+    Task<ServiceResult<AdminUserDto>> ToggleStatusAsync(string idOrCode, string? currentAdminIdentifier);
+    Task<ServiceResult<object?>> ResetPasswordAsync(string idOrCode, ResetPasswordDto dto);
+    Task<ServiceResult<object?>> DeleteUserAsync(string idOrCode, string? currentAdminIdentifier);
+}
