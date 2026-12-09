@@ -1,3 +1,5 @@
 <Solution>
   <Project Path="Bus Ticket mgmt/Bus Ticket mgmt.csproj" />
+  <Project Path="BusTicket.Data/BusTicket.Data.csproj" Id="c27dcab1-27e4-49fb-9f8a-52478fccc4ac" />
+  <Project Path="BusTicketBooking.API/BusTicketBooking.API.csproj" Id="cb80a917-4699-43e7-a18f-f8e655851dc7" />
 </Solution>

@@ -1,0 +1,69 @@
+@HostAddress = https://localhost:7119
+@HttpAddress = http://localhost:5014
+
+### 1. Register User (Slide Pattern: POST /api/users/register)
+POST {{HttpAddress}}/api/users/register
+Content-Type: application/json
+
+{
+  "username": "student1",
+  "fullName": "Hana Tesfaye",
+  "email": "hana@gmail.com",
+  "phone": "+251 912 345 678",
+  "password": "DemoPass123!"
+}
+
+### 2. Login User (Slide Pattern: POST /api/users/login)
+# @name adminLogin
+POST {{HttpAddress}}/api/users/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "Admin@123"
+}
+
+### 3. Get Current Profile
+GET {{HttpAddress}}/api/users/profile
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+
+### 4. Change Password
+POST {{HttpAddress}}/api/users/change-password
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "currentPassword": "Admin@123",
+  "newPassword": "NewAdmin@123",
+  "confirmNewPassword": "NewAdmin@123"
+}
+
+### 5. Admin: Get All Users
+GET {{HttpAddress}}/api/users
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+
+### 6. Admin: Create User
+POST {{HttpAddress}}/api/users
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "fullName": "Bekele Tadesse",
+  "username": "bekele.driver",
+  "email": "bekele@busbook.et",
+  "phone": "+251 914 567 890",
+  "address": "Akaki, Addis Ababa",
+  "role": "Driver",
+  "status": "Active",
+  "password": "Driver@123",
+  "confirmPassword": "Driver@123"
+}
+
+### 7. Mobile Compatibility: Login via /api/auth/login
+POST {{HttpAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "hana@gmail.com",
+  "password": "DemoPass123!"
+}
