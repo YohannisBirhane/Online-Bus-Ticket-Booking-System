@@ -88,33 +88,79 @@ source code or share them in chat. The command creates the Admin and Driver
 rows in `dbo.Users` and the Driver profile in `dbo.Drivers`. It exits when
 finished; start the API normally afterward.
 
-### Run on a USB-connected Android phone
+### Run on an Android phone with wireless debugging
 
-1. Start the API from the repository root in PowerShell:
+The API is in `..\BusBooking.Api`, outside this Android project. It runs on
+the PC and is the only component that connects to SQL Server LocalDB. Keep the
+phone and PC on the same Wi-Fi network and enable **Wireless debugging** on the
+phone (Android 11 or later).
 
-   ```powershell
-   dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj
-   ```
-
-   The API listens only on `127.0.0.1:5000`. Check that it can reach LocalDB
-   by opening `http://127.0.0.1:5000/health` on the PC.
-
-2. Enable USB debugging, connect and authorize the phone, then forward the
-   phone's local port to the PC using Android SDK Platform Tools:
+1. From the repository root, start the API in PowerShell and leave it running.
+   The script prompts for the shared development password, seeds any missing
+   demo accounts, and does not save the password in the repository:
 
    ```powershell
-   & 'C:\Androisstudio\platform-tools\adb.exe' reverse tcp:5000 tcp:5000
+   .\BusBooking.Api\start-demo-api.ps1
    ```
 
-   This path matches this PC's Android SDK (`sdk.dir` in
-   `MobileApp\local.properties`); adjust it if your SDK is installed elsewhere.
-   Re-run this command after reconnecting the phone. `adb reverse --list` shows
-   active forwards.
+   The API listens on the PC's loopback address, `127.0.0.1:5000`. Its startup
+   checks the database and ensures the Passenger role exists. Verify API and
+   database connectivity from another PowerShell window:
+
+   ```powershell
+   Invoke-RestMethod http://127.0.0.1:5000/health
+   ```
+
+   Continue only when the response reports `status: ok` and
+   `database: connected`.
+
+2. In Android Studio, pair the phone using **Pair Devices Using Wi-Fi** and
+   confirm it is connected in the device selector. Then forward the API port
+   through the wireless ADB connection:
+
+   ```powershell
+   & 'C:\Android\Sdk\platform-tools\adb.exe' reverse tcp:5000 tcp:5000
+   & 'C:\Android\Sdk\platform-tools\adb.exe' reverse --list
+   ```
+
+   The SDK path above matches this PC's `sdk.dir` in
+   `MobileApp\local.properties`; use the Android SDK location configured in
+   Android Studio if it differs. Re-run the reverse command after reconnecting
+   the phone or restarting wireless debugging.
 
 3. Open `MobileApp` in Android Studio, select the connected phone, and run the
+<<<<<<< Updated upstream
    app. Sign in with an existing account or create a Passenger account. Signup
    requests go to `/api/auth/signup`; login requests go to `/api/auth/login`.
    Accounts are saved in `BusTicketManagementDB.dbo.Users`.
+=======
+   app. Sign in with one of these seeded accounts and the shared development
+   password you entered when starting the API:
+>>>>>>> Stashed changes
 
-The HTTP endpoint is intended for local USB testing only. Do not expose it to
-the network or use this development connection for production.
+   - Drivers: `driver1@example.test`, `driver2@example.test`,
+     `driver3@example.test`
+   - Passengers: `passenger1@example.test`, `passenger2@example.test`,
+     `passenger3@example.test`
+   - Admin (account only; no mobile admin dashboard): `admin@example.test`
+
+   ADB reverse forwards the app's `http://127.0.0.1:5000` API calls to the PC.
+   Drivers can manage trips for their assigned route and bus and view passenger
+   manifests. Passengers can view active trips, hold a seat, and complete the
+   simulated payment flow. New passenger accounts can also be created from the
+   signup form.
+
+4. To confirm the saved row in SQL Server Management Studio, connect to
+   `(localdb)\MSSQLLocalDB`, select `BusTicketManagementDB`, and run:
+
+   ```sql
+   SELECT user_id, full_name, email, phone_number, account_status
+   FROM dbo.Users
+   WHERE email = 'the-test-email-you-entered';
+   ```
+
+If the health check fails, resolve the API/LocalDB issue before testing the
+phone. If the health check succeeds but signup cannot reach the API, confirm
+wireless debugging is connected and `adb reverse --list` shows port `5000`.
+This development HTTP endpoint is not exposed to the network; do not use it
+for production.

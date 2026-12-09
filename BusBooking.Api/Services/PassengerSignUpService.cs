@@ -1,5 +1,4 @@
 using System.Data;
-using System.Security.Cryptography;
 using Microsoft.Data.SqlClient;
 
 namespace BusBooking.Api.Services;
@@ -56,7 +55,7 @@ public sealed class PassengerSignUpService(
         }
 
         var userId = Guid.NewGuid();
-        var passwordHash = HashPassword(password);
+        var passwordHash = PasswordHasher.Hash(password);
 
         await using var insertCommand = connection.CreateCommand();
         insertCommand.CommandText = """
@@ -95,19 +94,6 @@ public sealed class PassengerSignUpService(
         await command.ExecuteScalarAsync(cancellationToken);
     }
 
-    private static string HashPassword(string password)
-    {
-        const int iterations = 210_000;
-        var salt = RandomNumberGenerator.GetBytes(16);
-        var hash = Rfc2898DeriveBytes.Pbkdf2(
-            password,
-            salt,
-            iterations,
-            HashAlgorithmName.SHA256,
-            outputLength: 32);
-
-        return $"pbkdf2-sha256${iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
-    }
 }
 
 public sealed class DuplicateEmailException : Exception

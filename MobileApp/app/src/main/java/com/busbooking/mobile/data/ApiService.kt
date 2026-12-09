@@ -1,13 +1,30 @@
 package com.busbooking.mobile.data
 
 import com.busbooking.mobile.model.SignUpResponse
+<<<<<<< Updated upstream
+=======
+import com.busbooking.mobile.model.CreateTripRequest
+import com.busbooking.mobile.model.DriverDashboard
+>>>>>>> Stashed changes
 import com.busbooking.mobile.model.LoginRequest
 import com.busbooking.mobile.model.LoginResponse
 import com.busbooking.mobile.model.PassengerSignUpRequest
+import com.busbooking.mobile.model.PassengerTrip
+import com.busbooking.mobile.model.ProfileResponse
+import com.busbooking.mobile.model.ProfileUpdateRequest
+import com.busbooking.mobile.model.ReservationResponse
+import com.busbooking.mobile.model.ReserveSeatRequest
+import com.busbooking.mobile.model.SimulatePaymentRequest
+import com.busbooking.mobile.model.DriverTrip
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
+import retrofit2.http.DELETE
+import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.PUT
+import retrofit2.http.Path
 import retrofit2.http.POST
 
 interface ApiService {
@@ -18,6 +35,56 @@ interface ApiService {
     @POST("api/auth/login")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
 
+<<<<<<< Updated upstream
+=======
+    @GET("api/driver/dashboard")
+    suspend fun getDriverDashboard(
+        @Header("Authorization") authorization: String
+    ): Response<DriverDashboard>
+
+    @POST("api/driver/trips")
+    suspend fun createTrip(
+        @Header("Authorization") authorization: String,
+        @Body request: CreateTripRequest
+    ): Response<DriverTrip>
+
+    @DELETE("api/driver/trips/{tripId}")
+    suspend fun deleteTrip(
+        @Header("Authorization") authorization: String,
+        @Path("tripId") tripId: String
+    ): Response<Unit>
+
+    @GET("api/passenger/trips")
+    suspend fun getPassengerTrips(
+        @Header("Authorization") authorization: String
+    ): Response<List<PassengerTrip>>
+
+    @POST("api/passenger/trips/{tripId}/reservations")
+    suspend fun reserveSeat(
+        @Header("Authorization") authorization: String,
+        @Path("tripId") tripId: String,
+        @Body request: ReserveSeatRequest
+    ): Response<ReservationResponse>
+
+    @POST("api/passenger/reservations/{reservationId}/simulate-payment")
+    suspend fun simulatePayment(
+        @Header("Authorization") authorization: String,
+        @Path("reservationId") reservationId: String,
+        @Body request: SimulatePaymentRequest
+    ): Response<ReservationResponse>
+
+    @GET("api/profile")
+    suspend fun getProfile(
+        @Header("Authorization") authorization: String
+    ): Response<ProfileResponse>
+
+    @PUT("api/profile")
+    suspend fun updateProfile(
+        @Header("Authorization") authorization: String,
+        @Body request: ProfileUpdateRequest
+    ): Response<ProfileResponse>
+
+>>>>>>> Stashed changes
     companion object {
         private const val BASE_URL = "http://127.0.0.1:5000/"
 
