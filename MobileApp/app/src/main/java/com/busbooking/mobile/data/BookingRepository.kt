@@ -1,0 +1,129 @@
+package com.busbooking.mobile.data
+
+import com.busbooking.mobile.model.CreateTripRequest
+import com.busbooking.mobile.model.DriverDashboard
+import com.busbooking.mobile.model.LoginRequest
+import com.busbooking.mobile.model.LoginResponse
+import com.busbooking.mobile.model.PassengerTrip
+import com.busbooking.mobile.model.ProfileResponse
+import com.busbooking.mobile.model.ProfileUpdateRequest
+import com.busbooking.mobile.model.ReservationResponse
+import com.busbooking.mobile.model.ReserveSeatRequest
+import com.busbooking.mobile.model.SimulatePaymentRequest
+import com.google.gson.JsonParseException
+import com.google.gson.JsonParser
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import retrofit2.Response
+
+class BookingRepository(private val apiService: ApiService = ApiService.create()) {
+
+    suspend fun login(email: String, password: String): Result<LoginResponse> =
+        execute { apiService.login(LoginRequest(email, password)) }
+
+    suspend fun getDriverDashboard(token: String): Result<DriverDashboard> =
+        execute { apiService.getDriverDashboard(bearer(token)) }
+
+    suspend fun createTrip(
+        token: String,
+        request: CreateTripRequest
+    ): Result<Unit> = executeUnit { apiService.createTrip(bearer(token), request) }
+
+    suspend fun deleteTrip(token: String, tripId: String): Result<Unit> =
+        executeUnit { apiService.deleteTrip(bearer(token), tripId) }
+
+    suspend fun getPassengerTrips(token: String): Result<List<PassengerTrip>> =
+        execute { apiService.getPassengerTrips(bearer(token)) }
+
+    suspend fun reserveSeat(
+        token: String,
+        tripId: String,
+        seatNumber: Int
+    ): Result<ReservationResponse> = execute {
+        apiService.reserveSeat(bearer(token), tripId, ReserveSeatRequest(seatNumber))
+    }
+
+    suspend fun simulatePayment(
+        token: String,
+        reservationId: String,
+        succeeded: Boolean
+    ): Result<ReservationResponse> = execute {
+        apiService.simulatePayment(
+            bearer(token),
+            reservationId,
+            SimulatePaymentRequest(succeeded)
+        )
+    }
+
+    suspend fun getProfile(token: String): Result<ProfileResponse> =
+        execute { apiService.getProfile(bearer(token)) }
+
+    suspend fun updateProfile(
+        token: String,
+        fullName: String,
+        phoneNumber: String
+    ): Result<ProfileResponse> = execute {
+        apiService.updateProfile(
+            bearer(token),
+            ProfileUpdateRequest(fullName, phoneNumber)
+        )
+    }
+
+    private suspend fun <T : Any> execute(
+        action: suspend () -> Response<T>
+    ): Result<T> = withContext(Dispatchers.IO) {
+        try {
+            val response = action()
+            val body = response.body()
+            if (response.isSuccessful && body != null) {
+                Result.success(body)
+            } else {
+                Result.failure(readError(response))
+            }
+        } catch (error: IOException) {
+            Result.failure(IllegalStateException(
+                "Can't reach the booking API. Start the PC API and run adb reverse tcp:5000 tcp:5000.",
+                error
+            ))
+        } catch (error: JsonParseException) {
+            Result.failure(IllegalStateException("The booking API returned an invalid response.", error))
+        }
+    }
+
+    private suspend fun <T> executeUnit(
+        action: suspend () -> Response<T>
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val response = action()
+            if (response.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                Result.failure(readError(response))
+            }
+        } catch (error: IOException) {
+            Result.failure(IllegalStateException(
+                "Can't reach the booking API. Start the PC API and run adb reverse tcp:5000 tcp:5000.",
+                error
+            ))
+        } catch (error: JsonParseException) {
+            Result.failure(IllegalStateException("The booking API returned an invalid response.", error))
+        }
+    }
+
+    private fun <T> readError(response: Response<T>): IllegalStateException {
+        val message = response.errorBody()?.use { body ->
+            val json = JsonParser.parseString(body.string())
+            if (json.isJsonObject && json.asJsonObject.has("message")) {
+                json.asJsonObject.get("message").takeIf { it.isJsonPrimitive }?.asString
+            } else {
+                null
+            }
+        }
+        return IllegalStateException(
+            message?.takeIf(String::isNotBlank) ?: "Request failed (HTTP ${response.code()})."
+        )
+    }
+
+    private fun bearer(token: String) = "Bearer $token"
+}

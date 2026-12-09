@@ -1,0 +1,437 @@
+using BusBooking.Api.Contracts;
+using BusBooking.Api.Services;
+using BusBooking.Api.Validation;
+using Microsoft.Data.SqlClient;
+
+var builder = WebApplication.CreateBuilder(args);
+var connectionString = builder.Configuration.GetConnectionString("BusTicketDatabase")
+    ?? throw new InvalidOperationException("Connection string 'BusTicketDatabase' is not configured.");
+
+builder.Services.AddSingleton(serviceProvider =>
+    new PassengerSignUpService(
+        connectionString,
+        serviceProvider.GetRequiredService<ILogger<PassengerSignUpService>>()));
+builder.Services.AddSingleton(serviceProvider =>
+    new MobileBookingService(
+        connectionString,
+        serviceProvider.GetRequiredService<ILogger<MobileBookingService>>()));
+builder.Services.AddSingleton(serviceProvider =>
+    new DemoDataSeeder(
+        connectionString,
+        serviceProvider.GetRequiredService<ILogger<DemoDataSeeder>>()));
+builder.Services.AddSingleton<UserSessionStore>();
+
+var app = builder.Build();
+await new DatabaseBootstrapper(connectionString).InitializeAsync(CancellationToken.None);
+var signUpService = app.Services.GetRequiredService<PassengerSignUpService>();
+await signUpService.EnsurePassengerRoleAsync(CancellationToken.None);
+var demoPassword = Environment.GetEnvironmentVariable("BUSBOOKING_DEMO_PASSWORD");
+if (!string.IsNullOrWhiteSpace(demoPassword))
+{
+    await app.Services.GetRequiredService<DemoDataSeeder>()
+        .SeedAsync(demoPassword, CancellationToken.None);
+    Environment.SetEnvironmentVariable("BUSBOOKING_DEMO_PASSWORD", null);
+}
+var mobileBookingService = app.Services.GetRequiredService<MobileBookingService>();
+var sessions = app.Services.GetRequiredService<UserSessionStore>();
+
+app.MapGet("/health", async (CancellationToken cancellationToken) =>
+{
+    try
+    {
+        await signUpService.CheckDatabaseAsync(cancellationToken);
+        return Results.Ok(new { status = "ok", database = "connected" });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Database health check failed.");
+        return Results.Json(
+            new { status = "error", message = "The database is unavailable." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapPost("/api/auth/signup", async (
+    PassengerSignUpRequest request,
+    CancellationToken cancellationToken) =>
+{
+    var validationMessage = PassengerSignUpValidation.Validate(request);
+    if (validationMessage is not null)
+    {
+        return Results.BadRequest(new SignUpResponse(false, validationMessage, null));
+    }
+
+    try
+    {
+        var createdId = await signUpService.RegisterPassengerAsync(
+            request.FullName!.Trim(),
+            request.Email!.Trim().ToLowerInvariant(),
+            request.Password!,
+            PassengerSignUpValidation.NormalizePhone(request.PhoneNumber),
+            cancellationToken);
+
+        return Results.Json(
+            new SignUpResponse(true, "Your passenger account is ready.", createdId),
+            statusCode: StatusCodes.Status201Created);
+    }
+    catch (DuplicateEmailException)
+    {
+        return Results.Conflict(
+            new SignUpResponse(false, "An account with this email already exists.", null));
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not save a passenger signup.");
+        return Results.Json(
+            new SignUpResponse(false, "The database could not save your account. Please try again.", null),
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapPost("/api/auth/login", async (
+    LoginRequest request,
+    CancellationToken cancellationToken) =>
+{
+    try
+    {
+        var user = await mobileBookingService.AuthenticateAsync(
+            request.Email,
+            request.Password,
+            cancellationToken);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var session = sessions.Create(
+            user.UserId,
+            user.Email,
+            user.FullName,
+            user.PhoneNumber,
+            user.RoleName);
+        return Results.Ok(new LoginResponse(
+            true,
+            "Signed in.",
+            session.AccessToken,
+            session.ExpiresAt,
+            session.UserId.ToString(),
+            session.FullName,
+            session.Email,
+            session.PhoneNumber,
+            session.RoleName));
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not authenticate a mobile account.");
+        return Results.Json(
+            new { message = "The account service is unavailable. Please try again." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapGet("/api/driver/dashboard", async (
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Driver"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    try
+    {
+        return Results.Ok(await mobileBookingService.GetDriverDashboardAsync(
+            session.UserId,
+            cancellationToken));
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not load a driver dashboard.");
+        return Results.Json(new { message = "The driver dashboard is unavailable." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapPost("/api/driver/trips", async (
+    CreateTripRequest request,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Driver"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    try
+    {
+        var trip = await mobileBookingService.CreateTripAsync(
+            session.UserId,
+            request,
+            cancellationToken);
+        return Results.Created($"/api/driver/trips/{trip.TripId}", trip);
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { message = exception.Message });
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.Conflict(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not create a driver trip.");
+        return Results.Json(new { message = "The trip could not be saved." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapDelete("/api/driver/trips/{tripId:guid}", async (
+    Guid tripId,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Driver"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    try
+    {
+        await mobileBookingService.DeleteTripAsync(session.UserId, tripId, cancellationToken);
+        return Results.NoContent();
+    }
+    catch (BookingConflictException exception)
+    {
+        return Results.Conflict(new { message = exception.Message });
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not cancel driver trip {TripId}.", tripId);
+        return Results.Json(new { message = "The trip could not be cancelled." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapGet("/api/passenger/trips", async (
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Passenger"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    try
+    {
+        return Results.Ok(await mobileBookingService.GetPassengerTripsAsync(cancellationToken));
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not load active passenger trips.");
+        return Results.Json(new { message = "Active trips are unavailable." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapPost("/api/passenger/trips/{tripId:guid}/reservations", async (
+    Guid tripId,
+    ReserveSeatRequest request,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Passenger"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    try
+    {
+        var reservation = await mobileBookingService.ReserveSeatAsync(
+            session.UserId,
+            tripId,
+            request.SeatNumber,
+            cancellationToken);
+        return Results.Created(
+            $"/api/passenger/reservations/{reservation.ReservationId}",
+            reservation);
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { message = exception.Message });
+    }
+    catch (BookingConflictException exception)
+    {
+        return Results.Conflict(new { message = exception.Message });
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not reserve a seat for trip {TripId}.", tripId);
+        return Results.Json(new { message = "The seat could not be reserved." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapPost("/api/passenger/reservations/{reservationId:guid}/simulate-payment", async (
+    Guid reservationId,
+    SimulatePaymentRequest request,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Passenger"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    try
+    {
+        var reservation = await mobileBookingService.SimulatePaymentAsync(
+            session.UserId,
+            reservationId,
+            request.Succeeded,
+            cancellationToken);
+        return reservation.Status == "Expired"
+            ? Results.Conflict(reservation)
+            : Results.Ok(reservation);
+    }
+    catch (BookingConflictException exception)
+    {
+        return Results.Conflict(new { message = exception.Message });
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not complete demo payment for reservation {ReservationId}.",
+            reservationId);
+        return Results.Json(new { message = "The simulated payment could not be processed." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapGet("/api/profile", async (
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Driver") &&
+        !ApiAuthorization.HasRole(session, "Passenger"))
+    {
+        return Results.Forbid();
+    }
+
+    try
+    {
+        return Results.Ok(await mobileBookingService.GetUserProfileAsync(
+            session.UserId,
+            cancellationToken));
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not load a user profile.");
+        return Results.Json(new { message = "The profile is unavailable." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapPut("/api/profile", async (
+    ProfileUpdateRequest request,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Driver") &&
+        !ApiAuthorization.HasRole(session, "Passenger"))
+    {
+        return Results.Forbid();
+    }
+
+    try
+    {
+        return Results.Ok(await mobileBookingService.UpdateProfileAsync(
+            session.UserId,
+            request,
+            cancellationToken));
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { message = exception.Message });
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not update a user profile.");
+        return Results.Json(new { message = "The profile could not be updated." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.Logger.LogInformation("Bus booking API listening on http://127.0.0.1:5000.");
+app.Run("http://127.0.0.1:5000");

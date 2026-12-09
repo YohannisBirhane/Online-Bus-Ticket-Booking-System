@@ -1,0 +1,134 @@
+RUN THIS PROJECT ON ANOTHER PC
+==============================
+
+This project uses:
+- Android app: Kotlin with XML layouts
+- PC API: ASP.NET Core Web API targeting .NET 11
+- Database: SQL Server / LocalDB
+- Phone connection: USB with ADB reverse
+
+1. Copy the project and prepare the PC
+--------------------------------------
+
+Copy or clone the full repository to the new PC. Install:
+- Android Studio and its Android SDK / Platform Tools
+- The .NET 11 SDK
+- SQL Server LocalDB (or the SQL Server instance you plan to use)
+
+Do not copy MobileApp\local.properties from the old PC. It contains a
+machine-specific Android SDK path. Open MobileApp in Android Studio and allow
+Gradle sync to complete so Android Studio can configure the new SDK location.
+
+2. Prepare the database
+-----------------------
+
+The API expects a database named BusTicketManagementDB with the project's
+schema. If that database already exists on the new PC, confirm it is the right
+database and continue to step 3.
+
+If it does not exist, transfer the original SQL script or a database backup to
+the new PC and create/restore the database there. The API also ensures a
+"Passenger", "Driver", and "Admin" row exists in dbo.Roles when it starts.
+
+The API uses Windows Integrated Authentication. Run it as a Windows user that
+can connect to the database and insert into dbo.Roles and dbo.Users.
+
+3. Configure and start the API
+------------------------------
+
+The default connection string in
+BusBooking.Api\appsettings.json targets:
+
+  (localdb)\MSSQLLocalDB
+  Database: BusTicketManagementDB
+
+If the database uses a different SQL Server instance, update the
+BusTicketDatabase connection string in that appsettings.json file. Keep the
+credentials appropriate for the new PC and ensure the API's Windows user has
+database permissions.
+
+To create the initial Admin and Driver users, run this once from the
+repository root in an interactive PowerShell terminal:
+
+  dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj -- --seed-staff
+
+The local prompt requests their names, emails, Ethiopian phone numbers, and
+passwords. Password input is hidden; only password hashes are stored. It also
+requests the Driver's license number and future expiry date and writes the
+Driver profile to dbo.Drivers. Keep passwords out of source code and chat. The
+command exits after creating both accounts; then start the API normally.
+
+Open PowerShell at the repository root and run:
+
+  dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj
+
+Keep this PowerShell window open while testing. On the PC, open:
+
+  http://127.0.0.1:5000/health
+
+Continue when the response reports that the database is connected.
+
+4. Connect the phone over USB
+-----------------------------
+
+Enable Developer options and USB debugging on the phone, connect it to the PC,
+and approve the debugging authorization prompt on the phone.
+
+Use the adb.exe located under the new PC's Android SDK folder
+(Android Studio > SDK Manager shows the SDK location). In PowerShell, run:
+
+  & 'C:\path\to\Android\Sdk\platform-tools\adb.exe' devices
+
+Confirm the phone appears with status "device". Then run:
+
+  & 'C:\path\to\Android\Sdk\platform-tools\adb.exe' reverse tcp:5000 tcp:5000
+
+Replace C:\path\to\Android\Sdk with the actual SDK path. Verify the forwarding
+with:
+
+  & 'C:\path\to\Android\Sdk\platform-tools\adb.exe' reverse --list
+
+ADB reverse is per device. Repeat the reverse command after reconnecting the
+phone. If more than one device is listed, use `adb -s DEVICE_SERIAL reverse
+tcp:5000 tcp:5000` for the phone's serial.
+
+5. Run the Android app
+----------------------
+
+Open MobileApp in Android Studio, select the connected phone, and click Run.
+The app opens on the login screen; Passenger users can go to signup, and login
+opens the dashboard for the account's role with the user's name.
+The app sends signup requests to:
+
+  http://127.0.0.1:5000/api/auth/signup
+
+The API assigns the Passenger role and writes the new account to
+BusTicketManagementDB.dbo.Users.
+
+Important
+---------
+
+The API is configured for local USB development and listens on 127.0.0.1.
+Keep the API running while testing. This HTTP setup is for local development
+only; do not expose it to a network or use it as a production deployment.
+
+
+
+
+
+I used an ASP.NET Core API as a bridge—the Android app does not connect directly to SQL Server.
+
+Connection path: Android app → API on the PC → SQL Server LocalDB. adb reverse forwards the app’s 127.0.0.1:5000 requests over USB to the PC’s API.
+
+Here’s where the pieces are:
+
+ApiService.kt sets the API address and signup/login endpoints. UserRepository.kt sends those requests and handles responses.
+Program.cs defines the login and signup API endpoints and listens on the PC at 127.0.0.1:5000.
+UserAccountService.cs writes passenger signups to the database; its login method checks credentials and retrieves the user’s role.
+appsettings.json configures the SQL Server connection: LocalDB database BusTicketManagementDB, using Windows Integrated Authentication.
+SETUP_ON_ANOTHER_PC.txt explains starting the API and running adb reverse tcp:5000 tcp:5000.
+In short, the API—not the phone—uses SQL Server access, and ADB reverse carries the phone’s requests to that API over USB.
+
+
+
+run dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj
