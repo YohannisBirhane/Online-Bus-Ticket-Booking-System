@@ -129,14 +129,8 @@ phone (Android 11 or later).
    the phone or restarting wireless debugging.
 
 3. Open `MobileApp` in Android Studio, select the connected phone, and run the
-<<<<<<< Updated upstream
-   app. Sign in with an existing account or create a Passenger account. Signup
-   requests go to `/api/auth/signup`; login requests go to `/api/auth/login`.
-   Accounts are saved in `BusTicketManagementDB.dbo.Users`.
-=======
-   app. Sign in with one of these seeded accounts and the shared development
-   password you entered when starting the API:
->>>>>>> Stashed changes
+   app. Sign in with an existing account or create a Passenger account, or sign in
+   with one of these seeded development accounts:
 
    - Drivers: `driver1@example.test`, `driver2@example.test`,
      `driver3@example.test`

@@ -34,10 +34,20 @@ data class LoginResponse(
     val success: Boolean,
     @SerializedName("message")
     val message: String,
-    @SerializedName("user_id")
-    val userId: String?,
-    @SerializedName("full_name")
-    val fullName: String?,
-    @SerializedName("role_name")
-    val roleName: String?
-)
+    @SerializedName(value = "accessToken", alternate = ["access_token", "token"])
+    val accessToken: String? = null,
+    @SerializedName("expiresAt")
+    val expiresAt: String? = null,
+    @SerializedName(value = "userId", alternate = ["user_id"])
+    val userId: String? = null,
+    @SerializedName(value = "fullName", alternate = ["full_name"])
+    val fullName: String? = null,
+    @SerializedName("email")
+    val email: String? = null,
+    @SerializedName(value = "phoneNumber", alternate = ["phone_number"])
+    val phoneNumber: String? = null,
+    @SerializedName(value = "role", alternate = ["role_name", "roleName"])
+    val role: String? = null
+) {
+    val roleName: String? get() = role
+}

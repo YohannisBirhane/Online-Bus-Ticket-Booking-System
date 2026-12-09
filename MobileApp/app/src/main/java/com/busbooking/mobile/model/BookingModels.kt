@@ -2,34 +2,6 @@ package com.busbooking.mobile.model
 
 import com.google.gson.annotations.SerializedName
 
-data class LoginRequest(
-    @SerializedName("email")
-    val email: String,
-    @SerializedName("password")
-    val password: String
-)
-
-data class LoginResponse(
-    @SerializedName("success")
-    val success: Boolean,
-    @SerializedName("message")
-    val message: String,
-    @SerializedName("accessToken")
-    val accessToken: String?,
-    @SerializedName("expiresAt")
-    val expiresAt: String?,
-    @SerializedName("userId")
-    val userId: String?,
-    @SerializedName("fullName")
-    val fullName: String?,
-    @SerializedName("email")
-    val email: String?,
-    @SerializedName("phoneNumber")
-    val phoneNumber: String?,
-    @SerializedName("role")
-    val role: String?
-)
-
 data class ProfileResponse(
     @SerializedName("fullName")
     val fullName: String,
