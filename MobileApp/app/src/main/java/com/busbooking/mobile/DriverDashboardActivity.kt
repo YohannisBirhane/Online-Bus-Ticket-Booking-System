@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
@@ -23,6 +25,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import java.text.SimpleDateFormat
 import java.text.ParsePosition
 import java.util.Calendar
@@ -115,7 +118,10 @@ class DriverDashboardActivity : AppCompatActivity() {
             setPadding(dp(18), dp(16), dp(18), dp(16))
         }
         content.addView(label("${trip.origin} to ${trip.destination}", 18, true))
-        content.addView(label("${trip.busName} · ${trip.busLevel} · ${trip.status}", 14))
+        content.addView(label("${trip.busName} · ${trip.busLevel} · Status: ${trip.status}", 14, true))
+        if (!trip.delayReason.isNullOrBlank()) {
+            content.addView(label(getString(R.string.delay_reason_format, trip.delayReason), 13))
+        }
         content.addView(label(
             "${formatDeparture(trip.departureTime)} · ETB ${formatFare(trip.fare)}",
             14
@@ -138,14 +144,188 @@ class DriverDashboardActivity : AppCompatActivity() {
             }
         }
 
-        val deleteButton = MaterialButton(this).apply {
+        val buttonContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            params.topMargin = dp(8)
+            layoutParams = params
+        }
+
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            layoutParams = params
+        }
+
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            params.topMargin = dp(4)
+            layoutParams = params
+        }
+
+        val statusButton = MaterialButton(this).apply {
+            text = getString(R.string.update_status)
+            isAllCaps = false
+            setOnClickListener { showUpdateTripStatusDialog(trip) }
+            val params = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+            params.marginEnd = dp(4)
+            layoutParams = params
+        }
+
+        val manifestButton = MaterialButton(this).apply {
+            text = getString(R.string.view_manifest, trip.passengers.size)
+            isAllCaps = false
+            setOnClickListener { openPassengerManifest(trip) }
+            val params = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+            params.marginStart = dp(4)
+            layoutParams = params
+        }
+
+        val scanButton = MaterialButton(this).apply {
+            text = getString(R.string.scan_qr_code)
+            isAllCaps = false
+            setOnClickListener { openTicketScanner(trip) }
+            val params = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+            params.marginEnd = dp(4)
+            layoutParams = params
+        }
+
+        val deleteButton = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = getString(R.string.delete_trip)
             isAllCaps = false
             setOnClickListener { confirmDeleteTrip(trip) }
+            val params = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+            params.marginStart = dp(4)
+            layoutParams = params
         }
-        content.addView(deleteButton)
+
+        row1.addView(statusButton)
+        row1.addView(manifestButton)
+        row2.addView(scanButton)
+        row2.addView(deleteButton)
+        buttonContainer.addView(row1)
+        buttonContainer.addView(row2)
+        content.addView(buttonContainer)
         card.addView(content)
         return card
+    }
+
+    private fun showUpdateTripStatusDialog(trip: DriverTrip) {
+        val dialogView = layoutInflater.inflate(R.layout.dialog_update_trip_status, null)
+        val dialog = AlertDialog.Builder(this)
+            .setView(dialogView)
+            .create()
+
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        val rgStatus = dialogView.findViewById<RadioGroup>(R.id.rgTripStatus)
+        val tilDelay = dialogView.findViewById<TextInputLayout>(R.id.tilDelayReason)
+        val etDelay = dialogView.findViewById<TextInputEditText>(R.id.etDelayReason)
+        val btnSave = dialogView.findViewById<MaterialButton>(R.id.btnSaveStatus)
+        val btnCancel = dialogView.findViewById<MaterialButton>(R.id.btnCancelStatus)
+
+        when (trip.status.lowercase()) {
+            "boarding" -> dialogView.findViewById<RadioButton>(R.id.rbStatusBoarding).isChecked = true
+            "on route", "onroute", "started" -> dialogView.findViewById<RadioButton>(R.id.rbStatusOnRoute).isChecked = true
+            "delayed" -> {
+                dialogView.findViewById<RadioButton>(R.id.rbStatusDelayed).isChecked = true
+                tilDelay.visibility = View.VISIBLE
+            }
+            "completed" -> dialogView.findViewById<RadioButton>(R.id.rbStatusCompleted).isChecked = true
+            else -> dialogView.findViewById<RadioButton>(R.id.rbStatusScheduled).isChecked = true
+        }
+
+        if (!trip.delayReason.isNullOrBlank()) {
+            etDelay.setText(trip.delayReason)
+        }
+
+        rgStatus.setOnCheckedChangeListener { _, checkedId ->
+            tilDelay.visibility = if (checkedId == R.id.rbStatusDelayed) View.VISIBLE else View.GONE
+        }
+
+        btnCancel.setOnClickListener { dialog.dismiss() }
+
+        btnSave.setOnClickListener {
+            val selectedStatus = when (rgStatus.checkedRadioButtonId) {
+                R.id.rbStatusBoarding -> "Boarding"
+                R.id.rbStatusOnRoute -> "On Route"
+                R.id.rbStatusDelayed -> "Delayed"
+                R.id.rbStatusCompleted -> "Completed"
+                else -> "Scheduled"
+            }
+            val delayReasonText = if (selectedStatus == "Delayed") etDelay.text?.toString()?.trim() else null
+
+            dialog.dismiss()
+            updateTripStatus(trip.tripId, selectedStatus, delayReasonText)
+        }
+
+        dialog.show()
+    }
+
+    private fun updateTripStatus(tripId: String, status: String, delayReason: String?) {
+        val token = session?.accessToken ?: return signOut()
+        val progress = findViewById<ProgressBar>(R.id.driverProgress)
+        progress.visibility = View.VISIBLE
+        lifecycleScope.launch {
+            repository.updateTripStatus(token, tripId, status, delayReason)
+                .onSuccess { updatedTrip ->
+                    progress.visibility = View.GONE
+                    Snackbar.make(
+                        findViewById(R.id.driverRoot),
+                        getString(R.string.status_updated_format, updatedTrip.status),
+                        Snackbar.LENGTH_LONG
+                    ).show()
+                    loadDashboard()
+                }
+                .onFailure { error ->
+                    progress.visibility = View.GONE
+                    showError(error)
+                }
+        }
+    }
+
+    private fun openTicketScanner(trip: DriverTrip) {
+        val intent = Intent(this, TicketScannerActivity::class.java).apply {
+            putExtra(TicketScannerActivity.EXTRA_TRIP_ID, trip.tripId)
+            putExtra(TicketScannerActivity.EXTRA_PASSENGERS_JSON, com.google.gson.Gson().toJson(trip.passengers))
+        }
+        startActivity(intent)
+    }
+
+    private fun openPassengerManifest(trip: DriverTrip) {
+        val intent = Intent(this, PassengerManifestActivity::class.java).apply {
+            putExtra(PassengerManifestActivity.EXTRA_TRIP_ID, trip.tripId)
+            putExtra(PassengerManifestActivity.EXTRA_TRIP_ROUTE, "${trip.origin} to ${trip.destination}")
+            putExtra(PassengerManifestActivity.EXTRA_DEPARTURE_TIME, trip.departureTime)
+            putExtra(PassengerManifestActivity.EXTRA_PASSENGERS_JSON, com.google.gson.Gson().toJson(trip.passengers))
+        }
+        startActivity(intent)
     }
 
     private fun chooseDepartureTime() {

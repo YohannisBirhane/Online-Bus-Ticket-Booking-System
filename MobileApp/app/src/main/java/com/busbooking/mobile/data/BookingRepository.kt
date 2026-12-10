@@ -2,6 +2,7 @@ package com.busbooking.mobile.data
 
 import com.busbooking.mobile.model.CreateTripRequest
 import com.busbooking.mobile.model.DriverDashboard
+import com.busbooking.mobile.model.DriverTrip
 import com.busbooking.mobile.model.LoginRequest
 import com.busbooking.mobile.model.LoginResponse
 import com.busbooking.mobile.model.PassengerTrip
@@ -10,6 +11,9 @@ import com.busbooking.mobile.model.ProfileUpdateRequest
 import com.busbooking.mobile.model.ReservationResponse
 import com.busbooking.mobile.model.ReserveSeatRequest
 import com.busbooking.mobile.model.SimulatePaymentRequest
+import com.busbooking.mobile.model.TicketVerificationResponse
+import com.busbooking.mobile.model.UpdateTripStatusRequest
+import com.busbooking.mobile.model.VerifyTicketRequest
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
 import java.io.IOException
@@ -53,6 +57,30 @@ class BookingRepository(private val apiService: ApiService = ApiService.create()
             bearer(token),
             reservationId,
             SimulatePaymentRequest(succeeded)
+        )
+    }
+
+    suspend fun verifyTicket(
+        token: String,
+        ticketNumber: String,
+        tripId: String? = null
+    ): Result<TicketVerificationResponse> = execute {
+        apiService.verifyTicket(
+            bearer(token),
+            VerifyTicketRequest(ticketNumber, tripId)
+        )
+    }
+
+    suspend fun updateTripStatus(
+        token: String,
+        tripId: String,
+        status: String,
+        delayReason: String? = null
+    ): Result<DriverTrip> = execute {
+        apiService.updateTripStatus(
+            bearer(token),
+            tripId,
+            UpdateTripStatusRequest(status, delayReason)
         )
     }
 

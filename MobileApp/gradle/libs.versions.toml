@@ -42,6 +42,13 @@ gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 okhttp-logging = { group = "com.squareup.okhttp3", name = "logging-interceptor", version.ref = "okhttp" }
 
+# CameraX & ML Kit
+camerax-core = { group = "androidx.camera", name = "camera-core", version = "1.4.1" }
+camerax-camera2 = { group = "androidx.camera", name = "camera-camera2", version = "1.4.1" }
+camerax-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version = "1.4.1" }
+camerax-view = { group = "androidx.camera", name = "camera-view", version = "1.4.1" }
+mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version = "17.3.0" }
+
 # Coroutines
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }

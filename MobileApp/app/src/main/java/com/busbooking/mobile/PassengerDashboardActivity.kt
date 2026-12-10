@@ -111,9 +111,13 @@ class PassengerDashboardActivity : AppCompatActivity() {
         }
         content.addView(label("${trip.origin} to ${trip.destination}", 19, true))
         content.addView(label(
-            "${trip.busName} · ${trip.busLevel} · ${trip.seatCapacity} seats",
-            14
+            "${trip.busName} · ${trip.busLevel} · Status: ${trip.status}",
+            14,
+            bold = true
         ))
+        if (!trip.delayReason.isNullOrBlank()) {
+            content.addView(label(getString(R.string.delay_reason_format, trip.delayReason), 13))
+        }
         content.addView(label(
             "${formatDeparture(trip.departureTime)} · ETB ${formatFare(trip.fare)}",
             14
@@ -127,10 +131,11 @@ class PassengerDashboardActivity : AppCompatActivity() {
             "Driver: ${trip.driverName}\nPhone: ${trip.driverPhone}",
             14
         ))
+        val isCompleted = trip.status.equals("Completed", ignoreCase = true)
         val bookButton = MaterialButton(this).apply {
-            text = getString(R.string.select_seat)
+            text = if (isCompleted) getString(R.string.trip_completed) else getString(R.string.select_seat)
             isAllCaps = false
-            isEnabled = trip.seatsAvailable > 0
+            isEnabled = trip.seatsAvailable > 0 && !isCompleted
             setOnClickListener { showSeatPicker(trip) }
         }
         content.addView(bookButton)

@@ -13,6 +13,9 @@ import com.busbooking.mobile.model.ReservationResponse
 import com.busbooking.mobile.model.ReserveSeatRequest
 import com.busbooking.mobile.model.SignUpResponse
 import com.busbooking.mobile.model.SimulatePaymentRequest
+import com.busbooking.mobile.model.TicketVerificationResponse
+import com.busbooking.mobile.model.UpdateTripStatusRequest
+import com.busbooking.mobile.model.VerifyTicketRequest
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -20,6 +23,7 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -48,6 +52,19 @@ interface ApiService {
         @Header("Authorization") authorization: String,
         @Path("tripId") tripId: String
     ): Response<Unit>
+
+    @POST("api/driver/tickets/verify")
+    suspend fun verifyTicket(
+        @Header("Authorization") authorization: String,
+        @Body request: VerifyTicketRequest
+    ): Response<TicketVerificationResponse>
+
+    @PATCH("api/driver/trips/{tripId}/status")
+    suspend fun updateTripStatus(
+        @Header("Authorization") authorization: String,
+        @Path("tripId") tripId: String,
+        @Body request: UpdateTripStatusRequest
+    ): Response<DriverTrip>
 
     @GET("api/passenger/trips")
     suspend fun getPassengerTrips(

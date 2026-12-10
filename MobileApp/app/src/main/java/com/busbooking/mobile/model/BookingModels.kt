@@ -49,7 +49,9 @@ data class PassengerManifestEntry(
     @SerializedName("seatNumber")
     val seatNumber: Int,
     @SerializedName("ticketNumber")
-    val ticketNumber: String
+    val ticketNumber: String,
+    @SerializedName("isBoarded")
+    val isBoarded: Boolean = false
 )
 
 data class DriverTrip(
@@ -71,6 +73,8 @@ data class DriverTrip(
     val fare: Double,
     @SerializedName("status")
     val status: String,
+    @SerializedName("delayReason")
+    val delayReason: String? = null,
     @SerializedName("seatsAvailable")
     val seatsAvailable: Int,
     @SerializedName("passengers")
@@ -117,7 +121,11 @@ data class PassengerTrip(
     @SerializedName("driverName")
     val driverName: String,
     @SerializedName("driverPhone")
-    val driverPhone: String
+    val driverPhone: String,
+    @SerializedName("status")
+    val status: String = "Scheduled",
+    @SerializedName("delayReason")
+    val delayReason: String? = null
 )
 
 data class ReserveSeatRequest(
@@ -143,4 +151,37 @@ data class ReservationResponse(
 data class SimulatePaymentRequest(
     @SerializedName("succeeded")
     val succeeded: Boolean
+)
+
+data class VerifyTicketRequest(
+    @SerializedName("ticketNumber")
+    val ticketNumber: String,
+    @SerializedName("tripId")
+    val tripId: String? = null
+)
+
+data class TicketVerificationResponse(
+    @SerializedName("valid")
+    val valid: Boolean,
+    @SerializedName("status")
+    val status: String,
+    @SerializedName("message")
+    val message: String,
+    @SerializedName("ticketNumber")
+    val ticketNumber: String,
+    @SerializedName("passengerName")
+    val passengerName: String? = null,
+    @SerializedName("seatNumber")
+    val seatNumber: Int? = null,
+    @SerializedName("tripId")
+    val tripId: String? = null,
+    @SerializedName("alreadyBoarded")
+    val alreadyBoarded: Boolean = false
+)
+
+data class UpdateTripStatusRequest(
+    @SerializedName("status")
+    val status: String,
+    @SerializedName("delayReason")
+    val delayReason: String? = null
 )
