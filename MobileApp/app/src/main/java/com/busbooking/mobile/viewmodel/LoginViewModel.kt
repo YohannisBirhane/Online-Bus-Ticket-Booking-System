@@ -21,7 +21,7 @@ class LoginViewModel(private val userRepository: UserRepository = UserRepository
     private val _loginState = MutableLiveData<LoginState>(LoginState.Idle)
     val loginState: LiveData<LoginState> = _loginState
 
-    fun login(email: String, password: String) {
+    fun login(email: String, password: String, roleName: String) {
         val fieldErrors = LoginFormValidator.validate(email, password)
         if (fieldErrors.isNotEmpty()) {
             _loginState.value = LoginState.Invalid(fieldErrors)
@@ -30,7 +30,7 @@ class LoginViewModel(private val userRepository: UserRepository = UserRepository
 
         _loginState.value = LoginState.Loading
         viewModelScope.launch {
-            userRepository.login(email.trim().lowercase(), password)
+            userRepository.login(email.trim().lowercase(), password, roleName)
                 .onSuccess { response -> _loginState.value = LoginState.Success(response) }
                 .onFailure { error ->
                     _loginState.value = LoginState.Error(

@@ -27,8 +27,15 @@ schema. If that database already exists on the new PC, confirm it is the right
 database and continue to step 3.
 
 If it does not exist, transfer the original SQL script or a database backup to
-the new PC and create/restore the database there. The API also ensures a
-"Passenger", "Driver", and "Admin" row exists in dbo.Roles when it starts.
+the new PC and create/restore the database there. Apply the schema update from
+the repository root after restoring the database:
+
+  sqlcmd -S "(localdb)\MSSQLLocalDB" -d BusTicketManagementDB -E -b -i .\Database\driver_dashboard_schema.sql
+
+The update moves the fare to dbo.DriverAssignments, moves driver license
+details to dbo.Buses, removes dbo.BusSeats, and creates the three bus levels.
+It preserves purchased-ticket history. The API also ensures a "Passenger",
+"Driver", and "Admin" row exists in dbo.Roles when it starts.
 
 The API uses Windows Integrated Authentication. Run it as a Windows user that
 can connect to the database and insert into dbo.Roles and dbo.Users.
@@ -47,16 +54,27 @@ BusTicketDatabase connection string in that appsettings.json file. Keep the
 credentials appropriate for the new PC and ensure the API's Windows user has
 database permissions.
 
-To create the initial Admin and Driver users, run this once from the
+To create the initial Admin and Driver accounts, run this once from the
 repository root in an interactive PowerShell terminal:
 
   dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj -- --seed-staff
 
 The local prompt requests their names, emails, Ethiopian phone numbers, and
-passwords. Password input is hidden; only password hashes are stored. It also
-requests the Driver's license number and future expiry date and writes the
-Driver profile to dbo.Drivers. Keep passwords out of source code and chat. The
-command exits after creating both accounts; then start the API normally.
+passwords. Password input is hidden; only password hashes are stored. The
+driver profile is created in dbo.Drivers. A bus, license, route, fare, and
+driver assignment must be configured before that driver can create a trip.
+Keep passwords out of source code and chat. The command exits after creating
+both accounts; then start the API normally.
+
+For local testing, the following command instead creates three demo
+passengers, three demo drivers, three buses, and three routes from Debre Berhan.
+Use the three destinations you want, separated by commas:
+
+  dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj -- --seed-demo-data "Lamberet,Akaki Kality,Hawasa"
+
+The command generates random passwords and prints them once; save them
+securely. The demo buses have capacities 40, 45, and 50 and sample fares of
+ETB 500, 750, and 1000. Do not use demo accounts or values in production.
 
 Open PowerShell at the repository root and run:
 
@@ -102,8 +120,9 @@ The app sends signup requests to:
 
   http://127.0.0.1:5000/api/auth/signup
 
-The API assigns the Passenger role and writes the new account to
-BusTicketManagementDB.dbo.Users.
+The app opens with Passenger and Driver login choices. Passenger signup is
+available only from the Passenger login screen. The API assigns the Passenger
+role and writes the new account to BusTicketManagementDB.dbo.Users.
 
 Important
 ---------
@@ -115,3 +134,17 @@ only; do not expose it to a network or use it as a production deployment.
 
 
 run dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj
+
+
+I used an ASP.NET Core API as a bridge—the Android app does not connect directly to SQL Server.
+
+Connection path: Android app → API on the PC → SQL Server LocalDB. adb reverse forwards the app’s 127.0.0.1:5000 requests over USB to the PC’s API.
+
+Here’s where the pieces are:
+
+ApiService.kt sets the API address and signup/login endpoints. UserRepository.kt sends those requests and handles responses.
+Program.cs defines the login and signup API endpoints and listens on the PC at 127.0.0.1:5000.
+UserAccountService.cs writes passenger signups to the database; its login method checks credentials and retrieves the user’s role.
+appsettings.json configures the SQL Server connection: LocalDB database BusTicketManagementDB, using Windows Integrated Authentication.
+SETUP_ON_ANOTHER_PC.txt explains starting the API and running adb reverse tcp:5000 tcp:5000.
+In short, the API—not the phone—uses SQL Server access, and ADB reverse carries the phone’s requests to that API over USB.

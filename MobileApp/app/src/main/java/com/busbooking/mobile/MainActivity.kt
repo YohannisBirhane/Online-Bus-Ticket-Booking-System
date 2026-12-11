@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.ProgressBar
+import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
@@ -32,6 +33,21 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
+        val expectedRole = intent.getStringExtra(EXTRA_EXPECTED_ROLE)
+        if (expectedRole == null ||
+            (expectedRole != ROLE_PASSENGER && expectedRole != ROLE_DRIVER)
+        ) {
+            finish()
+            return
+        }
+        val roleLabel = if (expectedRole == ROLE_DRIVER) "Driver" else "Passenger"
+        findViewById<TextView>(R.id.tvLoginTitle).text = getString(R.string.role_login_title, roleLabel)
+        findViewById<TextView>(R.id.tvLoginSubtitle).text = getString(R.string.role_login_subtitle, roleLabel)
+        findViewById<View>(R.id.tvNoAccountPrompt).visibility =
+            if (expectedRole == ROLE_PASSENGER) View.VISIBLE else View.GONE
+        findViewById<MaterialButton>(R.id.btnOpenSignUp).visibility =
+            if (expectedRole == ROLE_PASSENGER) View.VISIBLE else View.GONE
+
         findViewById<TextInputEditText>(R.id.etLoginEmail).doAfterTextChanged {
             findViewById<TextInputLayout>(R.id.tilLoginEmail).error = null
         }
@@ -42,7 +58,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.btnLogin).setOnClickListener {
             viewModel.login(
                 email = findViewById<TextInputEditText>(R.id.etLoginEmail).text?.toString().orEmpty(),
-                password = findViewById<TextInputEditText>(R.id.etLoginPassword).text?.toString().orEmpty()
+                password = findViewById<TextInputEditText>(R.id.etLoginPassword).text?.toString().orEmpty(),
+                roleName = expectedRole
             )
         }
 
@@ -54,6 +71,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun observeLoginState() {
+        val expectedRole = intent.getStringExtra(EXTRA_EXPECTED_ROLE).orEmpty()
         val progressBar = findViewById<ProgressBar>(R.id.loginProgressBar)
         val loginButton = findViewById<MaterialButton>(R.id.btnLogin)
 
@@ -70,12 +88,22 @@ class MainActivity : AppCompatActivity() {
                     Snackbar.LENGTH_LONG
                 ).show()
                 is LoginState.Success -> {
+                    if (!state.response.roleName.equals(expectedRole, ignoreCase = true)) {
+                        Snackbar.make(
+                            findViewById(R.id.main),
+                            R.string.login_wrong_role,
+                            Snackbar.LENGTH_LONG
+                        ).show()
+                        return@observe
+                    }
                     val dashboard = Intent(this, DashboardActivity::class.java)
+                        .putExtra(DashboardActivity.EXTRA_USER_ID, state.response.userId)
                         .putExtra(DashboardActivity.EXTRA_FULL_NAME, state.response.fullName.orEmpty())
                         .putExtra(DashboardActivity.EXTRA_ROLE_NAME, state.response.roleName.orEmpty())
                     startActivity(dashboard)
                     finish()
                 }
+
             }
         }
     }
@@ -91,5 +119,11 @@ class MainActivity : AppCompatActivity() {
         errors.keys.firstOrNull()?.let { field ->
             findViewById<TextInputLayout>(targets.getValue(field)).requestFocus()
         }
+    }
+
+    companion object {
+        const val EXTRA_EXPECTED_ROLE = "com.busbooking.mobile.extra.EXPECTED_ROLE"
+        const val ROLE_PASSENGER = "Passenger"
+        const val ROLE_DRIVER = "Driver"
     }
 }

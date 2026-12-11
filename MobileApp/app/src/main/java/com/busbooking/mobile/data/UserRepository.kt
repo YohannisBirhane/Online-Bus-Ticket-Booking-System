@@ -1,6 +1,9 @@
 package com.busbooking.mobile.data
 
 import com.busbooking.mobile.model.SignUpResponse
+import com.busbooking.mobile.model.CreateDriverTripRequest
+import com.busbooking.mobile.model.CreateDriverTripResponse
+import com.busbooking.mobile.model.DriverWorkspaceResponse
 import com.busbooking.mobile.model.PassengerSignUpRequest
 import com.busbooking.mobile.model.LoginRequest
 import com.busbooking.mobile.model.LoginResponse
@@ -32,10 +35,10 @@ class UserRepository(private val apiService: ApiService = ApiService.create()) {
         }
     }
 
-    suspend fun login(email: String, password: String): Result<LoginResponse> {
+    suspend fun login(email: String, password: String, roleName: String): Result<LoginResponse> {
         return withContext(Dispatchers.IO) {
             try {
-                val response = apiService.login(LoginRequest(email, password))
+                val response = apiService.login(LoginRequest(email, password, roleName))
                 val body = response.body()
                 if (response.isSuccessful && body != null && body.success) {
                     Result.success(body)
@@ -46,6 +49,62 @@ class UserRepository(private val apiService: ApiService = ApiService.create()) {
                 Result.failure(connectionFailure(e))
             } catch (e: JsonParseException) {
                 Result.failure(IllegalStateException("The login API returned an invalid response.", e))
+            }
+        }
+    }
+
+    suspend fun getDriverWorkspace(userId: String): Result<DriverWorkspaceResponse> {
+        return withContext(Dispatchers.IO) {
+            try {
+                val response = apiService.getDriverWorkspace(userId)
+                val body = response.body()
+                if (response.isSuccessful && body != null) {
+                    Result.success(body)
+                } else {
+                    Result.failure(apiFailure(response, null, "Could not load driver workspace"))
+                }
+            } catch (e: IOException) {
+                Result.failure(connectionFailure(e))
+            } catch (e: JsonParseException) {
+                Result.failure(IllegalStateException("The driver API returned an invalid response.", e))
+            }
+        }
+    }
+
+    suspend fun createDriverTrip(
+        userId: String,
+        request: CreateDriverTripRequest
+    ): Result<CreateDriverTripResponse> {
+        return withContext(Dispatchers.IO) {
+            try {
+                val response = apiService.createDriverTrip(userId, request)
+                val body = response.body()
+                if (response.isSuccessful && body != null) {
+                    Result.success(body)
+                } else {
+                    Result.failure(apiFailure(response, null, "Could not create trip"))
+                }
+            } catch (e: IOException) {
+                Result.failure(connectionFailure(e))
+            } catch (e: JsonParseException) {
+                Result.failure(IllegalStateException("The driver API returned an invalid response.", e))
+            }
+        }
+    }
+
+    suspend fun archiveDriverTrip(userId: String, tripId: Long): Result<Unit> {
+        return withContext(Dispatchers.IO) {
+            try {
+                val response = apiService.archiveDriverTrip(userId, tripId)
+                if (response.isSuccessful) {
+                    Result.success(Unit)
+                } else {
+                    Result.failure(apiFailure(response, null, "Could not remove trip"))
+                }
+            } catch (e: IOException) {
+                Result.failure(connectionFailure(e))
+            } catch (e: JsonParseException) {
+                Result.failure(IllegalStateException("The driver API returned an invalid response.", e))
             }
         }
     }

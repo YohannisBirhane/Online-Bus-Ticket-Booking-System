@@ -1,0 +1,7 @@
+<resources>
+    <dimen name="driver_card_radius">20dp</dimen>
+    <dimen name="driver_card_elevation">2dp</dimen>
+    <dimen name="driver_card_stroke">1dp</dimen>
+    <dimen name="driver_card_spacing">12dp</dimen>
+    <dimen name="driver_card_padding">18dp</dimen>
+</resources>
