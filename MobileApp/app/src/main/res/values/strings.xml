@@ -1,6 +1,53 @@
 <resources>
     <string name="app_name">Debre Berhan Bus</string>
     <string name="app_logo_description">Debre Berhan Bus logo</string>
+<<<<<<< Updated upstream
+=======
+    <string name="home_title">Travel with confidence</string>
+    <string name="home_subtitle">Sign in to manage your trips or book a seat.</string>
+    <string name="login_title">Welcome back</string>
+    <string name="login_subtitle">Use your driver or passenger account to continue.</string>
+    <string name="login_button">Sign in</string>
+    <string name="login_required">Enter your email and password.</string>
+    <string name="login_invalid_response">The API returned an incomplete sign-in response.</string>
+    <string name="login_failed">Sign in failed. Check your details and try again.</string>
+    <string name="admin_mobile_unavailable">Admin mobile access is not available in this release.</string>
+    <string name="driver_dashboard_title">Driver dashboard</string>
+    <string name="passenger_dashboard_title">Passenger dashboard</string>
+    <string name="driver_assignment_title">Your assigned bus and route</string>
+    <string name="driver_trips_title">Your trips</string>
+    <string name="active_trips_title">Upcoming trips</string>
+    <string name="add_trip">Add trip</string>
+    <string name="no_driver_trips">No trips yet. Add a departure for your assigned route.</string>
+    <string name="no_passenger_trips">There are no upcoming trips right now. Check again soon.</string>
+    <string name="profile_title">Your profile</string>
+    <string name="save_profile">Save profile</string>
+    <string name="logout">Sign out</string>
+    <string name="greeting_format">Hello, %1$s</string>
+    <string name="driver_assignment_format">%1$s (%2$s), %3$s bus · %4$d seats\n%5$s to %6$s\nFixed assignment · Base fare ETB %7$s</string>
+    <string name="trip_fare_hint">Trip fare (ETB)</string>
+    <string name="no_paid_passengers">No paid passengers yet.</string>
+    <string name="delete_trip">Delete trip</string>
+    <string name="delete_trip_title">Delete this trip?</string>
+    <string name="delete_trip_confirmation">The trip will be removed from active schedules. Trips with paid passengers cannot be deleted.</string>
+    <string name="invalid_fare">Enter a valid fare before adding a trip.</string>
+    <string name="trip_created">Trip added to your assigned route.</string>
+    <string name="trip_deleted">Trip removed from active schedules.</string>
+    <string name="profile_saved">Profile updated.</string>
+    <string name="request_failed">The request could not be completed.</string>
+    <string name="payment_hold_note">Your seat is held for five minutes. Complete the demo payment before it expires.</string>
+    <string name="simulate_payment_title">Simulated payment</string>
+    <string name="simulate_payment_success">Simulate successful payment</string>
+    <string name="simulate_payment_failure">Simulate payment failure</string>
+    <string name="payment_succeeded_format">Ticket confirmed: %1$s</string>
+    <string name="payment_failed_released">Payment failed; the seat has been released.</string>
+    <string name="seat_unavailable">That seat is no longer available. Choose another seat.</string>
+    <string name="seat_map_title">Choose a seat</string>
+    <string name="seats_available_format">%1$d seats available</string>
+    <string name="select_seat">Choose a seat</string>
+    <string name="seat_available_accessibility">Seat %1$d available. Select to reserve.</string>
+    <string name="seat_unavailable_accessibility">Seat %1$d unavailable.</string>
+>>>>>>> Stashed changes
     <string name="home_footer">Debre Berhan Bus Service</string>
     <string name="login_title">Welcome back</string>
     <string name="login_subtitle">Sign in to continue to your travel account.</string>
@@ -24,8 +71,13 @@
     <string name="password_hint">Password</string>
     <string name="confirm_password_hint">Confirm password</string>
     <string name="password_guidance">Use at least 8 characters, including a letter and a number.</string>
+<<<<<<< Updated upstream
     <string name="signup_button">Create passenger account</string>
     <string name="already_have_account">Back to sign in</string>
+=======
+    <string name="signup_button">Create a passenger account</string>
+    <string name="already_have_account">Back to welcome</string>
+>>>>>>> Stashed changes
     <string name="signup_privacy_note">Your password is securely hashed before it is stored.</string>
     <string name="dashboard_role">%1$s dashboard</string>
     <string name="dashboard_welcome">Welcome, %1$s</string>
