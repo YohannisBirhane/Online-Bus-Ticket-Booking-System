@@ -154,4 +154,18 @@
 <string name="driver_trip_details">Trip #%1$d\nStatus: %2$s\nDeparture: %3$s\nExpected arrival: %4$s\nSeats remaining: %5$d / %6$d\nTickets sold: %7$d</string>
 
 <string name="driver_passenger_details">Passenger: %1$s\nPhone: %2$s\nTickets: %3$d\nSeats: %4$s</string>
+    <string name="dashboard_card_title">Dashboard Overview</string>
+    <string name="passenger_seat_count_hint">Number of seats (1-8)</string>
+    <string name="passenger_tickets_button">My Boarding Passes</string>
+    <string name="driver_departure_hint">Departure Date &amp; Time</string>
+    <string name="driver_arrival_hint">Expected Arrival Date &amp; Time</string>
+    <string name="driver_dashboard_title">Driver Dashboard</string>
+    <string name="logout">Sign out</string>
+    <string name="add_trip">Add Trip</string>
+    <string name="trip_fare_hint">Fare (ETB)</string>
+    <string name="no_driver_trips">No trips found.</string>
+    <string name="save_profile">Save Profile</string>
+    <string name="passenger_dashboard_title">Passenger Dashboard</string>
+    <string name="active_trips_title">Available Trips</string>
+    <string name="no_passenger_trips">No trips available.</string>
 </resources>
