@@ -1,17 +1,6 @@
 namespace BusBooking.Api.Contracts;
 
-public sealed record LoginRequest(string? Email, string? Password);
 
-public sealed record LoginResponse(
-    bool Success,
-    string Message,
-    string? AccessToken,
-    DateTimeOffset? ExpiresAt,
-    string? UserId,
-    string? FullName,
-    string? Email,
-    string? PhoneNumber,
-    string? Role);
 
 public sealed record ProfileResponse(
     string FullName,
