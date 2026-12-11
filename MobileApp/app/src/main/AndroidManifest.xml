@@ -26,22 +26,13 @@
         <activity
             android:name=".MainActivity"
             android:exported="false"
-            android:windowSoftInputMode="adjustResize">
-        </activity>
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".SignUpActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
-<<<<<<< Updated upstream
             android:name=".DashboardActivity"
-=======
-            android:name=".DriverDashboardActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".PassengerDashboardActivity"
->>>>>>> Stashed changes
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity

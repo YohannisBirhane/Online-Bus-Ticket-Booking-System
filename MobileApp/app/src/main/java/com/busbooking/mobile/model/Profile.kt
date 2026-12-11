@@ -8,7 +8,8 @@ data class UserProfile(
     @SerializedName("fullName") val fullName: String,
     @SerializedName("email") val email: String,
     @SerializedName("phoneNumber") val phoneNumber: String,
-    @SerializedName("profileImage") val profileImage: String?
+    @SerializedName("profileImage") val profileImage: String?,
+    @SerializedName("driverAssignment") val driverAssignment: DriverAssignment? = null
 )
 
 data class UpdateUserProfileRequest(
