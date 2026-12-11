@@ -7,6 +7,15 @@ import com.busbooking.mobile.model.DriverWorkspaceResponse
 import com.busbooking.mobile.model.PassengerSignUpRequest
 import com.busbooking.mobile.model.LoginRequest
 import com.busbooking.mobile.model.LoginResponse
+import com.busbooking.mobile.model.ChangePasswordRequest
+import com.busbooking.mobile.model.CreateSeatHoldRequest
+import com.busbooking.mobile.model.PassengerRoute
+import com.busbooking.mobile.model.PassengerTicket
+import com.busbooking.mobile.model.PassengerTrip
+import com.busbooking.mobile.model.SeatHold
+import com.busbooking.mobile.model.SimulatedPaymentResponse
+import com.busbooking.mobile.model.UpdateUserProfileRequest
+import com.busbooking.mobile.model.UserProfile
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import java.io.IOException
@@ -106,6 +115,88 @@ class UserRepository(private val apiService: ApiService = ApiService.create()) {
             } catch (e: JsonParseException) {
                 Result.failure(IllegalStateException("The driver API returned an invalid response.", e))
             }
+        }
+    }
+
+    suspend fun getProfile(userId: String): Result<UserProfile> =
+        request("Could not load profile") { apiService.getProfile(userId) }
+
+    suspend fun updateProfile(
+        userId: String,
+        profile: UpdateUserProfileRequest
+    ): Result<Unit> = requestUnit("Could not update profile") {
+        apiService.updateProfile(userId, profile)
+    }
+
+    suspend fun changePassword(
+        userId: String,
+        request: ChangePasswordRequest
+    ): Result<Unit> = requestUnit("Could not change password") {
+        apiService.changePassword(userId, request)
+    }
+
+    suspend fun getPassengerRoutes(passengerId: String): Result<List<PassengerRoute>> =
+        request("Could not load routes") { apiService.getPassengerRoutes(passengerId) }
+
+    suspend fun searchPassengerTrips(
+        passengerId: String,
+        routeId: Long?
+    ): Result<List<PassengerTrip>> = request("Could not search trips") {
+        apiService.searchPassengerTrips(passengerId, routeId)
+    }
+
+    suspend fun createSeatHold(
+        passengerId: String,
+        tripId: Long,
+        seatCount: Int
+    ): Result<SeatHold> = request("Could not reserve seats") {
+        apiService.createSeatHold(passengerId, tripId, CreateSeatHoldRequest(seatCount))
+    }
+
+    suspend fun payForBooking(
+        passengerId: String,
+        bookingId: Long
+    ): Result<SimulatedPaymentResponse> = request("Could not complete simulated payment") {
+        apiService.payForBooking(passengerId, bookingId)
+    }
+
+    suspend fun getPassengerTickets(passengerId: String): Result<List<PassengerTicket>> =
+        request("Could not load tickets") { apiService.getPassengerTickets(passengerId) }
+
+    private suspend fun <T> request(
+        fallback: String,
+        call: suspend () -> Response<T>
+    ): Result<T> = withContext(Dispatchers.IO) {
+        try {
+            val response = call()
+            val body = response.body()
+            if (response.isSuccessful && body != null) {
+                Result.success(body)
+            } else {
+                Result.failure(apiFailure(response, null, fallback))
+            }
+        } catch (e: IOException) {
+            Result.failure(connectionFailure(e))
+        } catch (e: JsonParseException) {
+            Result.failure(IllegalStateException("The API returned an invalid response.", e))
+        }
+    }
+
+    private suspend fun requestUnit(
+        fallback: String,
+        call: suspend () -> Response<Unit>
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val response = call()
+            if (response.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                Result.failure(apiFailure(response, null, fallback))
+            }
+        } catch (e: IOException) {
+            Result.failure(connectionFailure(e))
+        } catch (e: JsonParseException) {
+            Result.failure(IllegalStateException("The API returned an invalid response.", e))
         }
     }
 
