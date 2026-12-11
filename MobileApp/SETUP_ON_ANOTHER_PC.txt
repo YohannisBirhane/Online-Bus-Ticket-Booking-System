@@ -148,3 +148,14 @@ UserAccountService.cs writes passenger signups to the database; its login method
 appsettings.json configures the SQL Server connection: LocalDB database BusTicketManagementDB, using Windows Integrated Authentication.
 SETUP_ON_ANOTHER_PC.txt explains starting the API and running adb reverse tcp:5000 tcp:5000.
 In short, the API—not the phone—uses SQL Server access, and ADB reverse carries the phone’s requests to that API over USB.
+
+
+
+
+
+
+
+d C:\Users\b\Desktop\Online-Bus-Ticket-Booking-System     
+dotnet clean .\BusBooking.Api\BusBooking.Api.csproj
+
+dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj
