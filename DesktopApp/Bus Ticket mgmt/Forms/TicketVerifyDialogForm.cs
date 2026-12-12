@@ -49,7 +49,7 @@ namespace Bus_Ticket_mgmt.Forms
             string query = txtSearchTicket.Text.Trim();
             if (string.IsNullOrWhiteSpace(query))
             {
-                SetBannerState("empty", "Please enter a Ticket ID or Booking Reference.", "Scan a barcode or type reference (e.g. TK1001, BK0001)");
+                SetBannerState("empty", "Please enter a Ticket ID or Booking Reference.", "Scan a barcode or enter the identifier shown on the ticket.");
                 ResetDetailsDisplay();
                 return;
             }

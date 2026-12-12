@@ -45,6 +45,9 @@ namespace Bus_Ticket_mgmt.Forms
         private Label lblRegInfo;
         private TextBox txtRegInfo;
 
+        private Label lblDriver;
+        private ComboBox cmbDriver;
+
         private Label lblNotes;
         private TextBox txtNotes;
 
@@ -89,6 +92,8 @@ namespace Bus_Ticket_mgmt.Forms
             cmbStatus = new ComboBox();
             lblRegInfo = new Label();
             txtRegInfo = new TextBox();
+            lblDriver = new Label();
+            cmbDriver = new ComboBox();
             lblNotes = new Label();
             txtNotes = new TextBox();
             btnSave = new Button();
@@ -161,6 +166,8 @@ namespace Bus_Ticket_mgmt.Forms
             panelContent.Controls.Add(cmbStatus);
             panelContent.Controls.Add(lblRegInfo);
             panelContent.Controls.Add(txtRegInfo);
+            panelContent.Controls.Add(lblDriver);
+            panelContent.Controls.Add(cmbDriver);
             panelContent.Controls.Add(lblNotes);
             panelContent.Controls.Add(txtNotes);
             panelContent.Controls.Add(btnSave);
@@ -328,6 +335,7 @@ namespace Bus_Ticket_mgmt.Forms
             numCapacity.Font = new Font("Segoe UI", 9.5F);
             numCapacity.Location = new Point(400, 340);
             numCapacity.Margin = new Padding(4, 5, 4, 5);
+            numCapacity.Maximum = new decimal(new int[] { 200, 0, 0, 0 });
             numCapacity.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
             numCapacity.Name = "numCapacity";
             numCapacity.Size = new Size(331, 33);
@@ -390,7 +398,7 @@ namespace Bus_Ticket_mgmt.Forms
             lblRegInfo.Name = "lblRegInfo";
             lblRegInfo.Size = new Size(236, 25);
             lblRegInfo.TabIndex = 18;
-            lblRegInfo.Text = "Registration Information *";
+            lblRegInfo.Text = "Registration / License *";
             // 
             // txtRegInfo
             // 
@@ -399,9 +407,32 @@ namespace Bus_Ticket_mgmt.Forms
             txtRegInfo.Margin = new Padding(4, 5, 4, 5);
             txtRegInfo.Name = "txtRegInfo";
             txtRegInfo.PlaceholderText = "e.g. Commercial Transport Permit REG-ET-2024-XXXX";
-            txtRegInfo.Size = new Size(690, 33);
+            txtRegInfo.Size = new Size(330, 33);
             txtRegInfo.TabIndex = 19;
             txtRegInfo.TextChanged += txtRegInfo_TextChanged;
+            //
+            // lblDriver
+            //
+            lblDriver.AutoSize = true;
+            lblDriver.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            lblDriver.ForeColor = Color.FromArgb(30, 41, 59);
+            lblDriver.Location = new Point(400, 500);
+            lblDriver.Margin = new Padding(4, 0, 4, 0);
+            lblDriver.Name = "lblDriver";
+            lblDriver.Size = new Size(100, 25);
+            lblDriver.TabIndex = 22;
+            lblDriver.Text = "Assigned Driver *";
+            //
+            // cmbDriver
+            //
+            cmbDriver.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbDriver.Font = new Font("Segoe UI", 9.5F);
+            cmbDriver.FormattingEnabled = true;
+            cmbDriver.Location = new Point(400, 533);
+            cmbDriver.Margin = new Padding(4, 5, 4, 5);
+            cmbDriver.Name = "cmbDriver";
+            cmbDriver.Size = new Size(330, 33);
+            cmbDriver.TabIndex = 23;
             // 
             // lblNotes
             // 

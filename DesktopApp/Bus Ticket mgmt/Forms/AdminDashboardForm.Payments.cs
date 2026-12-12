@@ -414,13 +414,13 @@ namespace Bus_Ticket_mgmt.Forms
 
             if (confirm == DialogResult.Yes)
             {
-                p.PaymentStatus = "Refunded";
-                p.Notes = $"Refunded {refundAmount:N2} ETB after 10% deduction on {DateTime.Now:yyyy-MM-dd HH:mm}";
-
-                // Also cancel the ticket in store if exists
-                if (!string.IsNullOrEmpty(p.TicketId))
+                var refunded = PaymentStore.Refund(
+                    p.ReceiptNumber,
+                    $"Refunded {refundAmount:N2} ETB after 10% deduction on {DateTime.Now:yyyy-MM-dd HH:mm}");
+                if (refunded == null)
                 {
-                    TicketStore.CancelTicket(p.TicketId, out _);
+                    MessageBox.Show("The API did not confirm the refund. No success was reported.", "Refund Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
                 }
 
                 MessageBox.Show($"Refund of {refundAmount:N2} ETB successfully disbursed to {p.PassengerName}.", "Refund Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -449,7 +449,7 @@ namespace Bus_Ticket_mgmt.Forms
                 if (cmbR.Items.Count > 0) cmbR.SelectedIndex = 0;
 
                 Label lblA = new Label { Text = "Amount (ETB):", Location = new Point(24, 140), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-                TextBox txtA = new TextBox { Location = new Point(24, 162), Width = 180, Text = "1150.00" };
+                TextBox txtA = new TextBox { Location = new Point(24, 162), Width = 180 };
 
                 Label lblM = new Label { Text = "Payment Method:", Location = new Point(234, 140), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
                 ComboBox cmbM = new ComboBox { Location = new Point(234, 162), Width = 180, DropDownStyle = ComboBoxStyle.DropDownList };
@@ -457,7 +457,7 @@ namespace Bus_Ticket_mgmt.Forms
                 cmbM.SelectedIndex = 0;
 
                 Label lblN = new Label { Text = "Transaction Notes / Reference:", Location = new Point(24, 200), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-                TextBox txtN = new TextBox { Location = new Point(24, 222), Width = 390, Text = "Manual walk-in cashier receipt." };
+                TextBox txtN = new TextBox { Location = new Point(24, 222), Width = 390 };
 
                 Button btnSave = new Button
                 {
@@ -479,17 +479,23 @@ namespace Bus_Ticket_mgmt.Forms
                         return;
                     }
 
+                    if (cmbR.SelectedItem == null)
+                    {
+                        MessageBox.Show("Select a route from the database before recording payment.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+
                     var rec = new PaymentRecord(
                         PaymentStore.GenerateNextReceiptNo(),
-                        $"BK-{new Random().Next(1000, 9999)}",
-                        $"TK-{new Random().Next(1000, 9999)}",
+                        string.Empty,
+                        string.Empty,
                         txtP.Text.Trim(),
-                        cmbR.SelectedItem?.ToString() ?? "Addis Express",
+                        cmbR.SelectedItem.ToString()!,
                         amt,
                         cmbM.SelectedItem?.ToString() ?? "Cash",
                         "Paid",
                         DateTime.Now,
-                        "System Administrator",
+                        _adminName,
                         txtN.Text.Trim()
                     );
 

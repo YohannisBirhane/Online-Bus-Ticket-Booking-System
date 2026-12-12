@@ -35,6 +35,9 @@ public class Route
     [MaxLength(200)]
     public string IntermediateStops { get; set; } = string.Empty;
 
+    [MaxLength(300)]
+    public string Description { get; set; } = string.Empty;
+
     [Required]
     [MaxLength(20)]
     public string Status { get; set; } = "Active";

@@ -19,8 +19,10 @@ OnlineBusTicketSystem/
 ```
 
 ### User Roles
-* **Desktop Application (`DesktopApp/Bus Ticket mgmt`):** `Administrator`, `Ticket Officer`, `Bus Manager`
+* **Desktop Application (`DesktopApp/Bus Ticket mgmt`):** `Administrator`, `Ticket Officer`
 * **Mobile Application (`MobileApp`):** `Passenger`, `Driver`
+
+The desktop application reads and writes users, fleet, routes, trips, bookings, tickets, payments, and helpdesk inquiries through the authenticated API. The API uses the supplied SQL schema through `ScriptDbContext`; helpdesk inquiries use a separate `CustomerInquiries` extension migration because the supplied schema has no inquiry table. Login uses email because the schema has no username column. The API seeds role and bus-level lookup rows. An Administrator creates a Driver account first, assigns that driver to a bus, then creates routes and schedules trips.
 
 ---
 
@@ -28,8 +30,8 @@ OnlineBusTicketSystem/
 
 | Layer | Technologies |
 |---|---|
-| **Backend API** | C# / .NET 10, ASP.NET Core Web API, JWT Bearer Auth, ASP.NET Identity `PasswordHasher<User>`, Swashbuckle Swagger UI |
-| **Data Layer** | Entity Framework Core `10.0.15` (SQL Server), `AppDbContext`, Code-First Entities & Migrations |
+| **Backend API** | C# / .NET 10, ASP.NET Core Web API, JWT Bearer Auth, ASP.NET Identity `PasswordHasher<ScriptUser>`, Swashbuckle Swagger UI |
+| **Data Layer** | Entity Framework Core `10.0.15` (SQL Server), `ScriptDbContext`, scaffolded entities and migrations |
 | **Database** | SQL Server / LocalDB (`BusTicketManagementDB`) |
 | **Desktop Client** | C# / .NET 10 Windows Forms (`HttpClient` via `ApiClient.cs`, no direct reference to Data or API projects) |
 | **Mobile Client** | Kotlin, Android XML Views (Imperative UI) with ViewBinding, Material Components, ViewModel/LiveData, Coroutines, Retrofit + OkHttp + Gson (`minSdk = 24`, `targetSdk = 36`) |
@@ -50,17 +52,44 @@ Verify the connection string in `DesktopApp/BusTicketBooking.API/appsettings.jso
 
 ```json
 "ConnectionStrings": {
-  "DefaultConnection": "Server=(localdb)\\MSSQLLocalDB;Database=BusTicketManagementDB;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True;"
+  "DefaultConnection": "Server=.;Database=BusTicketManagementDB;Trusted_Connection=True;TrustServerCertificate=True;"
 }
 ```
 
-SQL schema and role scripts are located in:
-* `DesktopApp/BusTicketBooking.API/Database/schema.sql`
-* `Database/add_passenger_role.sql`
+The application migrations are under `DesktopApp/BusTicket.Data/Migrations/ScriptSchema`. For a new empty database, the API applies these migrations at startup. If you have already created the supplied schema manually, baseline it only after confirming that its tables, keys, indexes, and check constraints match the script-schema migration:
+
+```sql
+IF OBJECT_ID(N'dbo.__EFMigrationsHistory') IS NULL
+BEGIN
+    CREATE TABLE dbo.__EFMigrationsHistory (
+        MigrationId nvarchar(150) NOT NULL CONSTRAINT PK___EFMigrationsHistory PRIMARY KEY,
+        ProductVersion nvarchar(32) NOT NULL
+    );
+END;
+
+INSERT INTO dbo.__EFMigrationsHistory (MigrationId, ProductVersion)
+SELECT N'20261212110806_ScriptSchemaInitial', N'10.0.15'
+WHERE NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId = N'20261212110806_ScriptSchemaInitial');
+
+INSERT INTO dbo.__EFMigrationsHistory (MigrationId, ProductVersion)
+SELECT N'20261212110914_ScriptSchemaConstraints', N'10.0.15'
+WHERE NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId = N'20261212110914_ScriptSchemaConstraints');
+```
+
+Do not run the initial migration against tables that already exist. The current development database has been baselined, and the customer-inquiry extension migration has been applied.
 
 ---
 
 ### 2. Build & Run the Backend API (`BusTicketBooking.API`)
+The API applies pending EF Core migrations at startup. On a new database, it creates an initial Administrator only when configured with a bootstrap password and no Administrator already exists. The default bootstrap email is `admin@busbook.et`; all logins use email. Set a strong initial password and a private JWT signing key using .NET user-secrets; neither value belongs in source control:
+
+```powershell
+dotnet user-secrets set "BootstrapAdmin:Password" "<strong-initial-admin-password>" --project "DesktopApp\BusTicketBooking.API\BusTicketBooking.API.csproj"
+dotnet user-secrets set "Jwt:Key" "<random-secret-at-least-32-characters>" --project "DesktopApp\BusTicketBooking.API\BusTicketBooking.API.csproj"
+```
+
+The initial Administrator is created only when the database has no Administrator account. The bootstrap password is not reset on later API starts. If an Administrator already exists, these bootstrap credentials do not change it.
+
 From the repository root:
 
 ```powershell

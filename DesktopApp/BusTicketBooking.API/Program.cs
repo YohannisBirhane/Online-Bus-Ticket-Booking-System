@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using System.Text;
-using BusTicket.Data.Context;
-using BusTicket.Data.Entities;
+using BusTicket.Data.Context.ScriptSchema;
+using ScriptUser = BusTicket.Data.Entities.ScriptSchema.User;
 using BusTicketBooking.API.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -16,19 +16,25 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddOpenApi();
 
-// 2. EF Core Code-First DbContext (Slide 22)
-builder.Services.AddDbContext<AppDbContext>(options =>
+// 2. EF Core DbContext mapped to the supplied SQL Server schema.
+builder.Services.AddDbContext<ScriptDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // 3. Dependency Injection (Slide 22)
 builder.Services.AddScoped<IUserService, UserService>();
-builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddScoped<IDesktopDataService, DesktopDataService>();
+builder.Services.AddScoped<DatabaseInitializer>();
+builder.Services.AddScoped<IPasswordHasher<ScriptUser>, PasswordHasher<ScriptUser>>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 
 // 4. JWT Authentication
 var jwtSection = builder.Configuration.GetSection("Jwt");
 var jwtKey = jwtSection["Key"]
     ?? throw new InvalidOperationException("Jwt:Key configuration is missing.");
+if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
+{
+    throw new InvalidOperationException("Jwt:Key must contain at least 32 bytes.");
+}
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -51,6 +57,12 @@ builder.Services
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var initializer = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
+    await initializer.InitializeAsync();
+}
 
 if (app.Environment.IsDevelopment())
 {

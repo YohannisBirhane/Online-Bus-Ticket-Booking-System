@@ -9,6 +9,7 @@ namespace Bus_Ticket_mgmt.Models
         public string Manufacturer { get; set; } = string.Empty;
         public string Model { get; set; } = string.Empty;
         public string BusType { get; set; } = "Luxury";
+        public string DriverEmail { get; set; } = string.Empty;
         public int Capacity { get; set; } = 51;
         public DateTime RegistrationDate { get; set; } = DateTime.Now;
         public string RegistrationInfo { get; set; } = string.Empty;
@@ -20,7 +21,7 @@ namespace Bus_Ticket_mgmt.Models
 
         public Bus() { }
 
-        public Bus(string busId, string plateNumber, string manufacturer, string model, string busType, int capacity, DateTime regDate, string regInfo, string status, string assignedTrip = "None / Available", string notes = "")
+        public Bus(string busId, string plateNumber, string manufacturer, string model, string busType, int capacity, DateTime regDate, string regInfo, string status, string assignedTrip = "None / Available", string notes = "", string driverEmail = "")
         {
             BusId = busId;
             PlateNumber = plateNumber;
@@ -33,6 +34,7 @@ namespace Bus_Ticket_mgmt.Models
             Status = status;
             AssignedTrip = assignedTrip;
             Notes = notes;
+            DriverEmail = driverEmail;
         }
     }
 }

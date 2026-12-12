@@ -1,9 +1,12 @@
 using System;
 using System.Drawing;
+using System.Net.Http;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Bus_Ticket_mgmt.Data;
 using Bus_Ticket_mgmt.Models;
+using Bus_Ticket_mgmt.Services;
 
 namespace Bus_Ticket_mgmt.Forms
 {
@@ -11,15 +14,33 @@ namespace Bus_Ticket_mgmt.Forms
     {
         private User? _existingUser = null;
         private bool _isEditMode = false;
+        private ApiClient? _apiClient;
 
         public UserDialogForm(User? userToEdit = null)
+        {
+            InitializeDialog(userToEdit, null);
+        }
+
+        internal UserDialogForm(ApiClient apiClient, User? userToEdit = null)
+        {
+            InitializeDialog(userToEdit, apiClient);
+        }
+
+        private void InitializeDialog(User? userToEdit, ApiClient? apiClient)
         {
             InitializeComponent();
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
 
+            _apiClient = apiClient;
             _existingUser = userToEdit;
             _isEditMode = userToEdit != null;
+
+            if (_apiClient != null)
+            {
+                cmbRole.Items.Clear();
+                cmbRole.Items.AddRange(new object[] { "Ticket Officer", "Driver" });
+            }
 
             InitializeFormMode();
             SetupEvents();
@@ -48,12 +69,14 @@ namespace Bus_Ticket_mgmt.Forms
             }
             else
             {
-                lblDialogTitle.Text = "Add New System User";
-                lblHeaderTitle.Text = "Add New User";
-                lblHeaderSubtitle.Text = "Fill in user personal details and assign role permissions.";
+                lblDialogTitle.Text = _apiClient == null ? "Add New System User" : "Register Ticket Officer";
+                lblHeaderTitle.Text = _apiClient == null ? "Add New User" : "Register Ticket Officer";
+                lblHeaderSubtitle.Text = _apiClient == null
+                    ? "Fill in user personal details and assign role permissions."
+                    : "Create a Ticket Officer or Driver account for desktop operations.";
                 btnSave.Text = "Create User";
 
-                cmbRole.SelectedIndex = 1; // Default to Passenger
+                cmbRole.SelectedItem = _apiClient == null ? "Passenger" : "Ticket Officer";
                 cmbStatus.SelectedIndex = 0; // Default to Active
             }
         }
@@ -88,7 +111,7 @@ namespace Bus_Ticket_mgmt.Forms
             btnSave.Click += (s, e) => SaveUser();
         }
 
-        private void SaveUser()
+        private async void SaveUser()
         {
             string fullName = txtFullName.Text.Trim();
             string username = txtUsername.Text.Trim();
@@ -118,7 +141,7 @@ namespace Bus_Ticket_mgmt.Forms
                 return;
             }
 
-            if (!UserStore.IsUsernameUnique(username, excludeId))
+            if (_apiClient == null && !UserStore.IsUsernameUnique(username, excludeId))
             {
                 MessageBox.Show($"The username '{username}' is already in use by another account. Please choose a unique username.", "Duplicate Username", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 txtUsername.Focus();
@@ -140,7 +163,7 @@ namespace Bus_Ticket_mgmt.Forms
                 return;
             }
 
-            if (!UserStore.IsEmailUnique(email, excludeId))
+            if (_apiClient == null && !UserStore.IsEmailUnique(email, excludeId))
             {
                 MessageBox.Show($"The email address '{email}' is already registered to another account. Please enter a different email.", "Duplicate Email", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 txtEmail.Focus();
@@ -159,6 +182,14 @@ namespace Bus_Ticket_mgmt.Forms
             if (string.IsNullOrWhiteSpace(role))
             {
                 MessageBox.Show("Please select an authorized role for this user account.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cmbRole.Focus();
+                return;
+            }
+            if (_apiClient != null &&
+                !role.Equals("Ticket Officer", StringComparison.OrdinalIgnoreCase) &&
+                !role.Equals("Driver", StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show("Administrators can create and manage Ticket Officer or Driver accounts only.", "Role Not Allowed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 cmbRole.Focus();
                 return;
             }
@@ -208,6 +239,12 @@ namespace Bus_Ticket_mgmt.Forms
                 }
             }
 
+            if (_apiClient != null)
+            {
+                await SaveUserToApiAsync(fullName, username, email, phone, address, role, password, confirmPassword, status);
+                return;
+            }
+
             // Perform Save / Update
             if (_isEditMode && _existingUser != null)
             {
@@ -248,6 +285,65 @@ namespace Bus_Ticket_mgmt.Forms
 
             this.DialogResult = DialogResult.OK;
             this.Close();
+        }
+
+        private async Task SaveUserToApiAsync(
+            string fullName,
+            string username,
+            string email,
+            string phone,
+            string address,
+            string role,
+            string password,
+            string confirmPassword,
+            string status)
+        {
+            try
+            {
+                if (_isEditMode && _existingUser != null)
+                {
+                    await _apiClient!.UpdateUserAsync(_existingUser.UserId, new ApiUpdateUserDto
+                    {
+                        FullName = fullName,
+                        Username = username,
+                        Email = email,
+                        Phone = phone,
+                        Address = address,
+                        Role = role,
+                        Status = status,
+                        NewPassword = string.IsNullOrEmpty(password) ? null : password,
+                        ConfirmNewPassword = string.IsNullOrEmpty(password) ? null : confirmPassword
+                    });
+                    MessageBox.Show($"{role} account '{fullName}' updated successfully.", "Account Updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                else
+                {
+                    await _apiClient!.CreateUserAsync(new ApiCreateUserDto
+                    {
+                        FullName = fullName,
+                        Username = username,
+                        Email = email,
+                        Phone = phone,
+                        Address = address,
+                        Role = role,
+                        Status = status,
+                        Password = password,
+                        ConfirmPassword = confirmPassword
+                    });
+                    MessageBox.Show($"{role} account '{fullName}' created successfully.", "Account Created", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+
+                DialogResult = DialogResult.OK;
+                Close();
+            }
+            catch (HttpRequestException ex)
+            {
+                MessageBox.Show(
+                    $"The API could not save this account: {ex.Message}",
+                    "Account Save Failed",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)

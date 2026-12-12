@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using Bus_Ticket_mgmt;
 using Bus_Ticket_mgmt.Data;
 using Bus_Ticket_mgmt.Models;
+using Bus_Ticket_mgmt.Services;
 
 namespace Bus_Ticket_mgmt.Forms
 {
@@ -16,13 +17,16 @@ namespace Bus_Ticket_mgmt.Forms
         private Point normalLocation;
         private Size normalSize;
 
-        private readonly string _officerName = "Marta Tadesse (Desk 01)";
+        private readonly string _officerName;
         private Panel panelSidebarNav = null!;
         private Panel panelSidebarBottom = null!;
 
-        public TicketOfficerDashboardForm()
+        internal TicketOfficerDashboardForm(ApiClient apiClient, string officerName)
         {
+            ApiStoreRuntime.Configure(apiClient);
+            _officerName = officerName;
             InitializeComponent();
+            lblOfficerName.Text = _officerName;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
 
@@ -396,6 +400,8 @@ namespace Bus_Ticket_mgmt.Forms
 
         private void SetupPassengerEvents()
         {
+            btnAddPassenger.Visible = false;
+            btnEditPassenger.Visible = false;
             cmbPassengerStatusFilter.Items.Clear();
             cmbPassengerStatusFilter.Items.AddRange(new object[] { "All Statuses", "Active", "Inactive" });
             cmbPassengerStatusFilter.SelectedIndex = 0;
@@ -410,47 +416,7 @@ namespace Bus_Ticket_mgmt.Forms
                 PopulatePassengersList();
             };
 
-            btnAddPassenger.Click += (s, e) =>
-            {
-                using (var dialog = new UserDialogForm())
-                {
-                    if (dialog.ShowDialog(this) == DialogResult.OK)
-                    {
-                        PopulatePassengersList();
-                        MessageBox.Show("New passenger account registered successfully!", "Registration Successful", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    }
-                }
-            };
-
-            btnEditPassenger.Click += (s, e) => EditSelectedPassenger();
-            lvPassengers.DoubleClick += (s, e) => EditSelectedPassenger();
             btnViewPassenger.Click += (s, e) => ViewSelectedPassenger();
-        }
-
-        private void EditSelectedPassenger()
-        {
-            if (lvPassengers.SelectedItems.Count == 0)
-            {
-                MessageBox.Show("Please select a passenger from the list to update information.", "Selection Required", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            string passengerId = lvPassengers.SelectedItems[0].Text;
-            var passenger = UserStore.GetById(passengerId);
-            if (passenger == null)
-            {
-                MessageBox.Show("Passenger profile not found.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
-            }
-
-            using (var dialog = new UserDialogForm(passenger))
-            {
-                if (dialog.ShowDialog(this) == DialogResult.OK)
-                {
-                    PopulatePassengersList();
-                    MessageBox.Show("Passenger profile updated successfully!", "Update Successful", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                }
-            }
         }
 
         private void ViewSelectedPassenger()
@@ -1020,8 +986,15 @@ namespace Bus_Ticket_mgmt.Forms
 
                 if (confirm == DialogResult.Yes)
                 {
-                    record.PaymentStatus = "Refunded";
-                    record.Notes += " [Refunded at Desk on " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "]";
+                    var refunded = PaymentStore.Refund(
+                        record.ReceiptNumber,
+                        record.Notes + " [Refunded at Desk on " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "]");
+                    if (refunded == null)
+                    {
+                        MessageBox.Show("The API did not confirm the refund. No success was reported.", "Refund Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+
                     PopulatePaymentsList();
                     MessageBox.Show("Refund recorded successfully.", "Refund Disbursed", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
@@ -1087,7 +1060,7 @@ namespace Bus_Ticket_mgmt.Forms
                 if (cmbR.Items.Count > 0) cmbR.SelectedIndex = 0;
 
                 Label lblA = new Label { Text = "Amount (ETB):", Location = new Point(24, 140), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-                TextBox txtA = new TextBox { Location = new Point(24, 162), Width = 190, Text = "1150.00" };
+                TextBox txtA = new TextBox { Location = new Point(24, 162), Width = 190 };
 
                 Label lblM = new Label { Text = "Payment Method:", Location = new Point(244, 140), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
                 ComboBox cmbM = new ComboBox { Location = new Point(244, 162), Width = 190, DropDownStyle = ComboBoxStyle.DropDownList };
@@ -1095,7 +1068,7 @@ namespace Bus_Ticket_mgmt.Forms
                 cmbM.SelectedIndex = 0;
 
                 Label lblN = new Label { Text = "Transaction Notes / Reference:", Location = new Point(24, 200), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-                TextBox txtN = new TextBox { Location = new Point(24, 222), Width = 410, Text = "Desk Counter passenger payment." };
+                TextBox txtN = new TextBox { Location = new Point(24, 222), Width = 410 };
 
                 Button btnSave = new Button
                 {
@@ -1140,13 +1113,19 @@ namespace Bus_Ticket_mgmt.Forms
                         return;
                     }
 
+                    if (cmbR.SelectedItem == null)
+                    {
+                        MessageBox.Show("Select a route from the database before recording payment.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+
                     var newRecord = new PaymentRecord
                     {
                         ReceiptNumber = PaymentStore.GenerateNextReceiptNo(),
-                        BookingId = "BK" + new Random().Next(1000, 9999),
-                        TicketId = "TK" + new Random().Next(1000, 9999),
+                        BookingId = string.Empty,
+                        TicketId = string.Empty,
                         PassengerName = txtP.Text.Trim(),
-                        RouteName = cmbR.SelectedItem?.ToString() ?? "General Transit",
+                        RouteName = cmbR.SelectedItem.ToString()!,
                         Amount = amt,
                         PaymentMethod = cmbM.SelectedItem?.ToString() ?? "Cash",
                         PaymentStatus = "Paid",

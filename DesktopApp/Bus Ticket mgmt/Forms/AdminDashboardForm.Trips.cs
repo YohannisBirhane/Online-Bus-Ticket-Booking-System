@@ -384,7 +384,7 @@ namespace Bus_Ticket_mgmt.Forms
 
                 Label lblR = new Label { Text = "Select Route:", Location = new Point(24, 20), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
                 ComboBox cmbR = new ComboBox { Location = new Point(24, 42), Width = 430, DropDownStyle = ComboBoxStyle.DropDownList };
-                var routes = RouteStore.GetAll();
+                var routes = RouteStore.GetAll().Where(route => route.Status == "Active").ToList();
                 foreach (var r in routes) cmbR.Items.Add($"{r.RouteName} ({r.Source} ➔ {r.Destination})");
                 if (cmbR.Items.Count > 0) cmbR.SelectedIndex = 0;
 
@@ -397,8 +397,9 @@ namespace Bus_Ticket_mgmt.Forms
                 Label lblD = new Label { Text = "Assign Driver:", Location = new Point(24, 132), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
                 ComboBox cmbD = new ComboBox { Location = new Point(24, 154), Width = 430, DropDownStyle = ComboBoxStyle.DropDownList };
                 var drivers = UserStore.GetAll().Where(u => u.Role == "Driver" && u.Status == "Active").ToList();
+                cmbD.Items.Add("Unassigned");
                 foreach (var d in drivers) cmbD.Items.Add(d.FullName);
-                if (cmbD.Items.Count > 0) cmbD.SelectedIndex = 0;
+                cmbD.SelectedIndex = 0;
 
                 Label lblDate = new Label { Text = "Departure Date:", Location = new Point(24, 188), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
                 DateTimePicker dtp = new DateTimePicker { Location = new Point(24, 210), Width = 200, Format = DateTimePickerFormat.Short, Value = DateTime.Today };
@@ -414,7 +415,7 @@ namespace Bus_Ticket_mgmt.Forms
                 cmbG.SelectedIndex = 0;
 
                 Label lblFare = new Label { Text = "Fare (ETB):", Location = new Point(254, 248), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-                TextBox txtFare = new TextBox { Location = new Point(254, 270), Width = 200, Text = "1000.00" };
+                TextBox txtFare = new TextBox { Location = new Point(254, 270), Width = 200 };
 
                 // Auto-fill fare when route selected
                 cmbR.SelectedIndexChanged += (s, e) =>
@@ -424,9 +425,13 @@ namespace Bus_Ticket_mgmt.Forms
                         txtFare.Text = routes[cmbR.SelectedIndex].BaseFare.ToString("F2");
                     }
                 };
+                if (cmbR.SelectedIndex >= 0)
+                {
+                    txtFare.Text = routes[cmbR.SelectedIndex].BaseFare.ToString("F2");
+                }
 
                 Label lblNotes = new Label { Text = "Operational Notes:", Location = new Point(24, 308), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-                TextBox txtNotes = new TextBox { Location = new Point(24, 330), Width = 430, Text = "Standard passenger service." };
+                TextBox txtNotes = new TextBox { Location = new Point(24, 330), Width = 430 };
 
                 Button btnSave = new Button
                 {
@@ -444,7 +449,7 @@ namespace Bus_Ticket_mgmt.Forms
                 {
                     if (cmbR.SelectedIndex < 0 || cmbB.SelectedIndex < 0 || cmbD.SelectedIndex < 0)
                     {
-                        MessageBox.Show("Please select route, bus, and driver.", "Incomplete Fields", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        MessageBox.Show("Please select a route and bus.", "Incomplete Fields", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
 
@@ -456,7 +461,9 @@ namespace Bus_Ticket_mgmt.Forms
 
                     var selectedRoute = routes[cmbR.SelectedIndex];
                     var selectedBus = buses[cmbB.SelectedIndex];
-                    var selectedDriver = cmbD.SelectedItem?.ToString() ?? "Unknown";
+                    var selectedDriver = cmbD.SelectedItem?.ToString() == "Unassigned"
+                        ? string.Empty
+                        : cmbD.SelectedItem?.ToString() ?? string.Empty;
 
                     var newTrip = new TripSchedule
                     {
@@ -466,7 +473,7 @@ namespace Bus_Ticket_mgmt.Forms
                         DriverName = selectedDriver,
                         DepartureDate = dtp.Value.Date,
                         DepartureTime = cmbT.SelectedItem?.ToString() ?? "06:00 AM",
-                        EstimatedArrival = "TBD",
+                        EstimatedArrival = string.Empty,
                         GateNumber = cmbG.SelectedItem?.ToString() ?? "Gate 01",
                         TotalSeats = selectedBus.Capacity,
                         BookedSeats = 0,

@@ -19,15 +19,13 @@ public class RegisterDto
 
 public class LoginDto
 {
-    // Supports either Email (Mobile/Desktop) or Username (Slide pattern)
     public string? Email { get; set; }
     public string? Username { get; set; }
 
     [Required]
     public string Password { get; set; } = string.Empty;
 
-    public string GetIdentifier() =>
-        !string.IsNullOrWhiteSpace(Email) ? Email.Trim() : (Username?.Trim() ?? string.Empty);
+    public string GetIdentifier() => Email?.Trim() ?? string.Empty;
 }
 
 public class ChangePasswordDto

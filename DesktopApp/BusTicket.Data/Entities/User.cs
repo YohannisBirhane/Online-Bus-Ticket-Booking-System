@@ -34,7 +34,7 @@ public class User
 
     [Required]
     [MaxLength(30)]
-    public string Role { get; set; } = "Passenger";
+    public string Role { get; set; } = UserRoles.Passenger;
 
     [Required]
     [MaxLength(20)]

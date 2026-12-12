@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using Bus_Ticket_mgmt.Data;
 using Bus_Ticket_mgmt.Models;
+using Bus_Ticket_mgmt.Services;
 
 namespace Bus_Ticket_mgmt.Forms
 {
@@ -21,7 +22,24 @@ namespace Bus_Ticket_mgmt.Forms
             _isEditMode = busToEdit != null;
 
             InitializeFormMode();
+            LoadDrivers();
             SetupEvents();
+        }
+
+        private void LoadDrivers()
+        {
+            var drivers = ApiStoreRuntime.Wait(ApiStoreRuntime.Client.GetActiveDriversAsync()) ?? new();
+            cmbDriver.DisplayMember = nameof(ApiUserDto.FullName);
+            cmbDriver.ValueMember = nameof(ApiUserDto.Email);
+            cmbDriver.DataSource = drivers;
+            if (_existingBus is not null)
+            {
+                cmbDriver.SelectedValue = _existingBus.DriverEmail;
+            }
+            if (drivers.Count == 0)
+            {
+                lblDriver.Text = "Assigned Driver (create one first)";
+            }
         }
 
         private void InitializeFormMode()
@@ -121,6 +139,7 @@ namespace Bus_Ticket_mgmt.Forms
             int capacity = (int)numCapacity.Value;
             DateTime regDate = dtpRegDate.Value;
             string regInfo = txtRegInfo.Text.Trim();
+            string driverEmail = cmbDriver.SelectedValue?.ToString() ?? string.Empty;
             string status = cmbStatus.SelectedItem?.ToString() ?? "Active";
             string notes = txtNotes.Text.Trim();
 
@@ -189,6 +208,13 @@ namespace Bus_Ticket_mgmt.Forms
                 return;
             }
 
+            if (string.IsNullOrWhiteSpace(driverEmail))
+            {
+                MessageBox.Show("Select an active Driver account before saving this bus.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cmbDriver.Focus();
+                return;
+            }
+
             // 8. Status validation
             if (string.IsNullOrWhiteSpace(status))
             {
@@ -207,6 +233,7 @@ namespace Bus_Ticket_mgmt.Forms
                 _existingBus.Capacity = capacity;
                 _existingBus.RegistrationDate = regDate;
                 _existingBus.RegistrationInfo = regInfo;
+                _existingBus.DriverEmail = driverEmail;
                 _existingBus.Status = status;
                 _existingBus.Notes = notes;
 
@@ -231,7 +258,8 @@ namespace Bus_Ticket_mgmt.Forms
                     regInfo: regInfo,
                     status: status,
                     assignedTrip: "None / Available",
-                    notes: notes
+                    notes: notes,
+                    driverEmail: driverEmail
                 );
 
                 BusStore.Add(newBus);

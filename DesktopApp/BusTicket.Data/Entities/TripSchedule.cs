@@ -49,4 +49,5 @@ public class TripSchedule
 
     // Navigation property (One-to-Many)
     public ICollection<Booking> Bookings { get; set; } = new List<Booking>();
+    public ICollection<BookingSeat> BookingSeats { get; set; } = new List<BookingSeat>();
 }

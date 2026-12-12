@@ -38,6 +38,9 @@ public class Bus
     [MaxLength(300)]
     public string Notes { get; set; } = string.Empty;
 
+    [MaxLength(40)]
+    public string RegistrationInfo { get; set; } = string.Empty;
+
     // Navigation property (One-to-Many)
     public ICollection<TripSchedule> TripSchedules { get; set; } = new List<TripSchedule>();
 }

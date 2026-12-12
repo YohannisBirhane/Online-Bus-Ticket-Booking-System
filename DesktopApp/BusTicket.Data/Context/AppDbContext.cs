@@ -15,6 +15,9 @@ public class AppDbContext : DbContext
     public DbSet<TripSchedule> TripSchedules => Set<TripSchedule>();
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
+    public DbSet<PaymentRecord> Payments => Set<PaymentRecord>();
+    public DbSet<CustomerInquiry> CustomerInquiries => Set<CustomerInquiry>();
+    public DbSet<BookingSeat> BookingSeats => Set<BookingSeat>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -35,6 +38,7 @@ public class AppDbContext : DbContext
             entity.HasIndex(b => b.BusCode).IsUnique();
             entity.HasIndex(b => b.PlateNumber).IsUnique();
             entity.Property(b => b.RegistrationDate).HasDefaultValueSql("GETUTCDATE()");
+            entity.Property(b => b.RegistrationInfo).HasDefaultValue(string.Empty);
         });
 
         modelBuilder.Entity<Route>(entity =>
@@ -43,6 +47,7 @@ public class AppDbContext : DbContext
             entity.HasIndex(r => r.RouteCode).IsUnique();
             entity.Property(r => r.BaseFare).HasColumnType("decimal(18,2)");
             entity.Property(r => r.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+            entity.Property(r => r.Description).HasDefaultValue(string.Empty);
         });
 
         modelBuilder.Entity<TripSchedule>(entity =>
@@ -85,6 +90,25 @@ public class AppDbContext : DbContext
                 .WithMany(u => u.Bookings)
                 .HasForeignKey(b => b.PassengerUserId)
                 .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasMany(b => b.Seats)
+                .WithOne(seat => seat.Booking)
+                .HasForeignKey(seat => seat.BookingId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BookingSeat>(entity =>
+        {
+            entity.HasKey(seat => seat.Id);
+            entity.HasIndex(seat => new { seat.TripScheduleId, seat.SeatNumber }).IsUnique();
+            entity.HasOne(seat => seat.TripSchedule)
+                .WithMany(trip => trip.BookingSeats)
+                .HasForeignKey(seat => seat.TripScheduleId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(seat => seat.Booking)
+                .WithMany(booking => booking.Seats)
+                .HasForeignKey(seat => seat.BookingId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Ticket>(entity =>
@@ -94,11 +118,27 @@ public class AppDbContext : DbContext
             entity.HasIndex(t => t.SecurityVerificationCode).IsUnique();
             entity.Property(t => t.FareAmount).HasColumnType("decimal(18,2)");
             entity.Property(t => t.IssuedDate).HasDefaultValueSql("GETUTCDATE()");
+            entity.Property(t => t.Notes).HasDefaultValue(string.Empty);
 
             entity.HasOne(t => t.Booking)
                 .WithMany(b => b.Tickets)
                 .HasForeignKey(t => t.BookingId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PaymentRecord>(entity =>
+        {
+            entity.HasKey(payment => payment.Id);
+            entity.HasIndex(payment => payment.ReceiptNumber).IsUnique();
+            entity.Property(payment => payment.Amount).HasColumnType("decimal(18,2)");
+            entity.Property(payment => payment.TransactionDate).HasDefaultValueSql("GETUTCDATE()");
+        });
+
+        modelBuilder.Entity<CustomerInquiry>(entity =>
+        {
+            entity.HasKey(inquiry => inquiry.Id);
+            entity.HasIndex(inquiry => inquiry.InquiryCode).IsUnique();
+            entity.Property(inquiry => inquiry.RecordedDate).HasDefaultValueSql("GETUTCDATE()");
         });
     }
 }

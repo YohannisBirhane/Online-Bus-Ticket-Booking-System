@@ -52,4 +52,5 @@ public class Booking
 
     // Navigation property (One-to-Many)
     public ICollection<Ticket> Tickets { get; set; } = new List<Ticket>();
+    public ICollection<BookingSeat> Seats { get; set; } = new List<BookingSeat>();
 }

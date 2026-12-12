@@ -300,7 +300,7 @@ namespace Bus_Ticket_mgmt.Forms
             this.lblStatusSubheading.Name = "lblStatusSubheading";
             this.lblStatusSubheading.Size = new System.Drawing.Size(460, 15);
             this.lblStatusSubheading.TabIndex = 2;
-            this.lblStatusSubheading.Text = "Please scan a ticket barcode or enter ticket reference e.g. TK1001 or booking ref e.g. BK0001.";
+            this.lblStatusSubheading.Text = "Please scan a ticket barcode or enter the identifier shown on the ticket.";
 
             // 
             // grpTicketDetails

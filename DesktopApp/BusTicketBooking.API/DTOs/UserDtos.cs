@@ -1,6 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using BusTicket.Data.Entities;
-
 namespace BusTicketBooking.API.DTOs;
 
 public record ServiceResult<T>(
@@ -11,7 +9,7 @@ public record ServiceResult<T>(
 );
 
 public record AdminUserDto(
-    int Id,
+    string Id,
     string UserCode,
     string FullName,
     string Username,
@@ -21,20 +19,7 @@ public record AdminUserDto(
     string Role,
     string Status,
     DateTime CreatedAt
-)
-{
-    public static AdminUserDto FromEntity(User entity) => new(
-        entity.Id,
-        entity.UserCode,
-        entity.FullName,
-        entity.Username,
-        entity.Email,
-        entity.Phone,
-        entity.Address,
-        entity.Role,
-        entity.Status,
-        entity.CreatedAt);
-}
+);
 
 public class CreateUserDto
 {

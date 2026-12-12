@@ -96,6 +96,7 @@ namespace Bus_Ticket_mgmt.Forms
                 cmbRoute.Items.Add($"{r.RouteId}: {r.RouteName} ({r.Source} ➔ {r.Destination})");
             }
             if (cmbRoute.Items.Count > 0) cmbRoute.SelectedIndex = 0;
+            cmbRoute.Enabled = false;
 
             // Populate Buses
             cmbAssignedBus.Items.Clear();
@@ -105,6 +106,10 @@ namespace Bus_Ticket_mgmt.Forms
                 cmbAssignedBus.Items.Add($"{b.PlateNumber} - {b.Model} ({b.Capacity} seats)");
             }
             if (cmbAssignedBus.Items.Count > 0) cmbAssignedBus.SelectedIndex = 0;
+            cmbAssignedBus.Enabled = false;
+            cmbDepartureTime.Enabled = false;
+            dtpTravelDate.Enabled = false;
+            numFareAmount.Enabled = false;
 
             if (cmbDepartureTime.SelectedIndex < 0) cmbDepartureTime.SelectedIndex = 0;
             if (cmbGateNumber.SelectedIndex < 0) cmbGateNumber.SelectedIndex = 0;
@@ -113,10 +118,11 @@ namespace Bus_Ticket_mgmt.Forms
         private void LoadBookingsDropdown()
         {
             cmbBookingSelect.Items.Clear();
-            cmbBookingSelect.Items.Add("-- Manual Issuance / Direct Walk-In Passenger --");
+            cmbBookingSelect.Items.Add("-- Select a booking --");
 
             var bookings = BookingStore.GetAll()
-                .Where(b => b.BookingStatus != "Cancelled")
+                .Where(b => b.BookingStatus != "Cancelled" ||
+                            (_isEditMode && b.BookingId.Equals(_editingTicket?.BookingId, StringComparison.OrdinalIgnoreCase)))
                 .OrderByDescending(b => b.BookingDate)
                 .ToList();
 
@@ -132,7 +138,7 @@ namespace Bus_Ticket_mgmt.Forms
                 if (cmbBookingSelect.SelectedIndex > 0)
                 {
                     string selectedText = cmbBookingSelect.SelectedItem?.ToString() ?? "";
-                    string bookingId = selectedText.Split('-')[0].Trim();
+                    string bookingId = selectedText.Split(new[] { " - " }, StringSplitOptions.None)[0].Trim();
                     var booking = BookingStore.GetById(bookingId);
                     if (booking != null)
                     {
@@ -176,6 +182,20 @@ namespace Bus_Ticket_mgmt.Forms
                     }
                 }
             };
+
+            if (_isEditMode && _editingTicket != null)
+            {
+                for (int i = 1; i < cmbBookingSelect.Items.Count; i++)
+                {
+                    if (cmbBookingSelect.Items[i]?.ToString()?.StartsWith(
+                            _editingTicket.BookingId + " - ",
+                            StringComparison.OrdinalIgnoreCase) == true)
+                    {
+                        cmbBookingSelect.SelectedIndex = i;
+                        break;
+                    }
+                }
+            }
         }
 
         private void SaveTicket()
@@ -193,15 +213,10 @@ namespace Bus_Ticket_mgmt.Forms
             string luggage = string.IsNullOrWhiteSpace(txtLuggage.Text) ? "25 kg" : txtLuggage.Text.Trim();
             string notes = txtNotes.Text.Trim();
 
-            // Linked booking ref
-            string bookingId = "DIRECT-WALKIN";
-            if (cmbBookingSelect.SelectedIndex > 0)
+            if (cmbBookingSelect.SelectedIndex <= 0)
             {
-                bookingId = cmbBookingSelect.SelectedItem?.ToString()?.Split('-')[0].Trim() ?? "DIRECT";
-            }
-            else if (_isEditMode && _editingTicket != null)
-            {
-                bookingId = _editingTicket.BookingId;
+                MessageBox.Show("Select an existing booking before issuing a ticket.", "Booking Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
             }
 
             // Validations
@@ -219,60 +234,38 @@ namespace Bus_Ticket_mgmt.Forms
                 return;
             }
 
-            // Route parsing
-            string selectedRouteText = cmbRoute.SelectedItem?.ToString() ?? "";
-            string routeId = "RT001";
-            string routeName = "Standard Route";
-            string source = "Addis Ababa";
-            string destination = "Regional Destination";
-
-            if (!string.IsNullOrWhiteSpace(selectedRouteText))
+            string bookingId = cmbBookingSelect.SelectedItem?.ToString()?
+                .Split(new[] { " - " }, StringSplitOptions.None)[0].Trim() ?? string.Empty;
+            var booking = BookingStore.GetById(bookingId);
+            if (booking == null)
             {
-                routeId = selectedRouteText.Split(':')[0].Trim();
-                var r = RouteStore.GetById(routeId);
-                if (r != null)
-                {
-                    routeName = r.RouteName;
-                    source = r.Source;
-                    destination = r.Destination;
-                }
-            }
-
-            // Bus parsing
-            string selectedBusText = cmbAssignedBus.SelectedItem?.ToString() ?? "";
-            string busPlate = "ET-3-4812";
-            string busModel = "Standard Coach";
-            if (!string.IsNullOrWhiteSpace(selectedBusText))
-            {
-                var parts = selectedBusText.Split('-');
-                busPlate = parts[0].Trim();
-                if (parts.Length > 1)
-                {
-                    busModel = parts[1].Split('(')[0].Trim();
-                }
-            }
-
-            // Business rule: Seat collision check
-            var existingTickets = TicketStore.GetAll();
-            bool seatTaken = existingTickets.Any(t =>
-                (!_isEditMode || !t.TicketId.Equals(ticketId, StringComparison.OrdinalIgnoreCase)) &&
-                t.Status != "Cancelled" &&
-                t.RouteId.Equals(routeId, StringComparison.OrdinalIgnoreCase) &&
-                t.TravelDate.Date == travelDate.Date &&
-                t.SeatNumber == seatNumber);
-
-            if (seatTaken)
-            {
-                MessageBox.Show(
-                    $"Seat {seatNumber} is ALREADY ISSUED to another passenger for this route on {travelDate:yyyy-MM-dd}.\n\n" +
-                    $"Business Rule:\n" +
-                    $"Each coach seat can only have one active ticket per journey schedule.",
-                    "Seat Collision Conflict",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning
-                );
+                MessageBox.Show("The selected booking is no longer available.", "Booking Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
+
+            if (!booking.Seats.Contains(seatNumber))
+            {
+                MessageBox.Show("The selected seat is not reserved by this booking.", "Invalid Seat", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var route = RouteStore.GetById(booking.RouteId);
+            if (route == null)
+            {
+                MessageBox.Show("The route for this booking could not be found.", "Route Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string routeId = route.RouteId;
+            string routeName = route.RouteName;
+            string source = route.Source;
+            string destination = route.Destination;
+            string busPlate = booking.AssignedBus;
+            string busModel = BusStore.GetAll()
+                .FirstOrDefault(bus => bus.PlateNumber.Equals(busPlate, StringComparison.OrdinalIgnoreCase))?.Model ?? string.Empty;
+            travelDate = booking.TravelDate;
+            departureTime = booking.DepartureTime;
+            fare = booking.FarePerSeat;
 
             if (_isEditMode && _editingTicket != null)
             {

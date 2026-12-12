@@ -1116,7 +1116,7 @@ namespace Bus_Ticket_mgmt.Forms
             lblOfficerName.Name = "lblOfficerName";
             lblOfficerName.Size = new Size(286, 27);
             lblOfficerName.TabIndex = 0;
-            lblOfficerName.Text = "Marta Tadesse";
+            lblOfficerName.Text = string.Empty;
             lblOfficerName.TextAlign = ContentAlignment.MiddleRight;
             // 
             // lblOfficerRole

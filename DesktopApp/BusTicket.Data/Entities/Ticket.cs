@@ -36,4 +36,7 @@ public class Ticket
 
     [MaxLength(100)]
     public string LuggageAllowance { get; set; } = "25 kg (1 Piece Cargo + 1 Handbag)";
+
+    [MaxLength(300)]
+    public string Notes { get; set; } = string.Empty;
 }

@@ -1,12 +1,16 @@
 using System;
 using System.Drawing;
+using System.Net.Http;
 using System.Windows.Forms;
+using Bus_Ticket_mgmt.Data;
 using Bus_Ticket_mgmt.Services;
 
 namespace Bus_Ticket_mgmt
 {
     public partial class Form1 : Form
     {
+        private readonly ApiClient _apiClient = new ApiClient();
+
         public Form1()
         {
             InitializeComponent();
@@ -20,12 +24,14 @@ namespace Bus_Ticket_mgmt
         private void InitializeCustomUI()
         {
             // Configure email & password custom inputs
-            txtEmail.PlaceholderText = "e.g. admin@gmail.com";
+            txtEmail.PlaceholderText = "Enter your email address";
             txtEmail.IconType = InputIconType.User;
 
             txtPassword.PlaceholderText = "Enter password";
             txtPassword.IconType = InputIconType.Lock;
             txtPassword.IsPassword = true;
+            flowRegister.Visible = false;
+            lblForgotPassword.Text = "Password help";
 
             // Configure Login button
             btnLogin.NormalColor = Color.FromArgb(13, 94, 234);
@@ -99,75 +105,107 @@ namespace Bus_Ticket_mgmt
                 }
             };
 
-            // Forgot password click action
+            // Password recovery is managed by the administrator.
             lblForgotPassword.Click += (s, e) =>
             {
                 MessageBox.Show(
-                    "Demo Passwords for all accounts:\n\n" +
-                    "• Password: pass1234\n\n" +
-                    "Registered User Portals:\n" +
-                    "• Administrator:    admin@gmail.com\n" +
-                    "• Ticket Officer:   officer@gmail.com\n" +
-                    "• Bus Manager:      manager@gmail.com",
-                    "System Credentials Guide",
+                    "Contact your system administrator to reset your password.",
+                    "Password Help",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information
                 );
             };
-
-            // Register now click action
-            lblRegisterNow.Click += (s, e) =>
-            {
-                this.Hide();
-                using (var registerForm = new Bus_Ticket_mgmt.Forms.RegisterForm())
-                {
-                    registerForm.ShowDialog(this);
-                }
-                this.Show();
-            };
         }
 
-        private void PerformLogin()
+        private async void PerformLogin()
         {
-            string email = txtEmail.InputText;
+            string email = txtEmail.InputText.Trim();
             string pass = txtPassword.InputText;
 
-            // Delegate authentication to the modular AuthService
-            var authResult = AuthService.Authenticate(email, pass);
-            if (!authResult.IsSuccess)
+            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(pass))
             {
-                MessageBox.Show(authResult.ErrorMessage, "Authentication Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Enter your email address and password.", "Authentication Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 txtPassword.Focus();
                 return;
             }
 
-            // Route to appropriate role portal based on authenticated role
-            switch (authResult.Role)
+            btnLogin.Enabled = false;
+            try
             {
-                case UserRole.Administrator:
-                case UserRole.BusManager:
-                    this.Hide();
-                    using (var adminDashboard = new Bus_Ticket_mgmt.Forms.AdminDashboardForm())
-                    {
-                        adminDashboard.ShowDialog(this);
-                    }
-                    this.Show();
-                    txtPassword.InputText = "";
-                    break;
+                var auth = await _apiClient.LoginAsync(new ApiLoginDto
+                {
+                    Email = email,
+                    Password = pass
+                });
+                if (auth is not { Success: true, User: not null })
+                {
+                    _apiClient.SetBearerToken(null);
+                    MessageBox.Show(
+                        auth?.Message ?? "The API returned an invalid login response.",
+                        "Authentication Error",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    txtPassword.Focus();
+                    return;
+                }
 
-                case UserRole.TicketOfficer:
-                    this.Hide();
-                    using (var officerDashboard = new Bus_Ticket_mgmt.Forms.TicketOfficerDashboardForm())
-                    {
-                        officerDashboard.ShowDialog(this);
-                    }
-                    this.Show();
-                    txtPassword.InputText = "";
-                    break;
+                ApiStoreRuntime.Configure(_apiClient);
 
-                default:
-                    MessageBox.Show("Unknown user role or access restricted.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    break;
+                switch (auth.User.Role)
+                {
+                    case "Administrator":
+                        this.Hide();
+                        using (var adminDashboard = new Bus_Ticket_mgmt.Forms.AdminDashboardForm(_apiClient, auth.User.FullName))
+                        {
+                            adminDashboard.ShowDialog(this);
+                        }
+                        this.Show();
+                        txtPassword.InputText = "";
+                        _apiClient.SetBearerToken(null);
+                        break;
+
+                    case "Ticket Officer":
+                        this.Hide();
+                        using (var officerDashboard = new Bus_Ticket_mgmt.Forms.TicketOfficerDashboardForm(_apiClient, auth.User.FullName))
+                        {
+                            officerDashboard.ShowDialog(this);
+                        }
+                        this.Show();
+                        txtPassword.InputText = "";
+                        _apiClient.SetBearerToken(null);
+                        break;
+
+                    default:
+                        _apiClient.SetBearerToken(null);
+                        MessageBox.Show(
+                            "This account does not have permission to use the desktop application.",
+                            "Access Denied",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Error);
+                        break;
+                }
+            }
+            catch (HttpRequestException ex)
+            {
+                _apiClient.SetBearerToken(null);
+                MessageBox.Show(
+                    $"Could not connect to the authentication API: {ex.Message}",
+                    "Connection Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            catch (TaskCanceledException)
+            {
+                _apiClient.SetBearerToken(null);
+                MessageBox.Show(
+                    "The authentication request timed out. Check that the API is running and try again.",
+                    "Connection Timeout",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                btnLogin.Enabled = true;
             }
         }
 
