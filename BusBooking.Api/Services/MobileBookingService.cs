@@ -160,6 +160,21 @@ public sealed class MobileBookingService(
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
         var driverId = await GetDriverIdAsync(connection, userId, cancellationToken);
+
+        await using (var checkCmd = connection.CreateCommand())
+        {
+            checkCmd.CommandText = """
+                SELECT COUNT(*) FROM dbo.Trips
+                WHERE driver_id = @driverId AND trip_status = 'Scheduled';
+                """;
+            checkCmd.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
+            var activeTripCount = Convert.ToInt32(await checkCmd.ExecuteScalarAsync(cancellationToken));
+            if (activeTripCount > 0)
+            {
+                throw new BookingConflictException("You already have an active scheduled trip. One driver can only have 1 active trip at a time. Delete or complete your current trip to add another.");
+            }
+        }
+
         var assignment = await GetDriverAssignmentAsync(connection, driverId, cancellationToken);
 
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(
@@ -231,14 +246,17 @@ public sealed class MobileBookingService(
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
-                SELECT trip_status
-                FROM dbo.Trips WITH (UPDLOCK, HOLDLOCK)
-                WHERE trip_id = @tripId AND driver_id = @driverId;
+                SELECT t.trip_status, b.seat_capacity,
+                       (SELECT COUNT(*) FROM dbo.TripSeats ts WHERE ts.trip_id = t.trip_id AND ts.seat_status = 'Available') AS seats_available
+                FROM dbo.Trips t WITH (UPDLOCK, HOLDLOCK)
+                INNER JOIN dbo.Buses b ON b.bus_id = t.bus_id
+                WHERE t.trip_id = @tripId AND t.driver_id = @driverId;
                 """;
             command.Parameters.Add("@tripId", SqlDbType.BigInt).Value = tripId;
             command.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
 
             string? status;
+            int seatsAvailable;
             await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
             {
                 if (!await reader.ReadAsync(cancellationToken))
@@ -246,11 +264,17 @@ public sealed class MobileBookingService(
                     throw new BookingNotFoundException("That trip was not found for this driver.");
                 }
                 status = reader.GetString(0);
+                seatsAvailable = reader.GetInt32(2);
             }
 
             if (status == "Cancelled")
             {
                 throw new BookingConflictException("This trip is already cancelled.");
+            }
+
+            if (seatsAvailable > 0)
+            {
+                throw new BookingConflictException($"You can only delete this trip after ALL seats are sold. Currently, {seatsAvailable} seats are still available.");
             }
 
             await using var update = connection.CreateCommand();
@@ -355,6 +379,7 @@ public sealed class MobileBookingService(
         var reservedUntil = DateTime.UtcNow.Add(SeatHoldDuration);
         long bookingId;
         decimal pricePerSeat;
+        string plateNumber;
         try
         {
             await ExpirePendingReservationsAsync(connection, transaction, cancellationToken);
@@ -362,20 +387,24 @@ public sealed class MobileBookingService(
             await using var tripCommand = connection.CreateCommand();
             tripCommand.Transaction = transaction;
             tripCommand.CommandText = """
-                SELECT da.price_per_seat
+                SELECT da.price_per_seat, b.plate_number
                 FROM dbo.Trips t WITH (UPDLOCK, HOLDLOCK)
+                INNER JOIN dbo.Buses b ON b.bus_id = t.bus_id
                 INNER JOIN dbo.DriverAssignments da ON da.driver_id = t.driver_id AND da.bus_id = t.bus_id AND da.route_id = t.route_id
                 WHERE t.trip_id = @tripId
                   AND t.trip_status = 'Scheduled'
                   AND t.departure_time > SYSUTCDATETIME();
                 """;
             tripCommand.Parameters.Add("@tripId", SqlDbType.BigInt).Value = tripId;
-            var priceValue = await tripCommand.ExecuteScalarAsync(cancellationToken);
-            if (priceValue is null)
+            await using (var reader = await tripCommand.ExecuteReaderAsync(cancellationToken))
             {
-                throw new BookingNotFoundException("That active trip is no longer available.");
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    throw new BookingNotFoundException("That active trip is no longer available.");
+                }
+                pricePerSeat = reader.GetDecimal(0);
+                plateNumber = reader.GetString(1);
             }
-            pricePerSeat = Convert.ToDecimal(priceValue);
 
             await using var seatCommand = connection.CreateCommand();
             seatCommand.Transaction = transaction;
@@ -457,7 +486,8 @@ public sealed class MobileBookingService(
             pricePerSeat,
             "PendingPayment",
             new DateTimeOffset(DateTime.SpecifyKind(reservedUntil, DateTimeKind.Utc)),
-            null);
+            null,
+            plateNumber);
     }
 
     public async Task<ReservationResponse> SimulatePaymentAsync(
@@ -477,10 +507,12 @@ public sealed class MobileBookingService(
             await using var select = connection.CreateCommand();
             select.Transaction = transaction;
             select.CommandText = """
-                SELECT b.trip_id, bs.booking_seat_id, bs.trip_seat_id, bs.seat_price, b.booking_status, ts.hold_expires_at, ts.seat_number
+                SELECT b.trip_id, bs.booking_seat_id, bs.trip_seat_id, bs.seat_price, b.booking_status, ts.hold_expires_at, ts.seat_number, bus.plate_number
                 FROM dbo.Bookings b WITH (UPDLOCK, HOLDLOCK)
                 INNER JOIN dbo.BookingSeats bs ON bs.booking_id = b.booking_id
                 INNER JOIN dbo.TripSeats ts ON ts.trip_seat_id = bs.trip_seat_id
+                INNER JOIN dbo.Trips tr ON tr.trip_id = b.trip_id
+                INNER JOIN dbo.Buses bus ON bus.bus_id = tr.bus_id
                 WHERE b.booking_id = @bookingId AND b.passenger_id = @passengerId;
                 """;
             select.Parameters.Add("@bookingId", SqlDbType.BigInt).Value = bookingId;
@@ -488,7 +520,7 @@ public sealed class MobileBookingService(
 
             long tripId, bookingSeatId, tripSeatId;
             decimal seatPrice;
-            string bookingStatus, seatNumberStr;
+            string bookingStatus, seatNumberStr, plateNumber;
             DateTime? holdExpiresAt;
             await using (var reader = await select.ExecuteReaderAsync(cancellationToken))
             {
@@ -504,6 +536,7 @@ public sealed class MobileBookingService(
                 bookingStatus = reader.GetString(4);
                 holdExpiresAt = reader.IsDBNull(5) ? null : reader.GetDateTime(5);
                 seatNumberStr = reader.GetString(6);
+                plateNumber = reader.GetString(7);
             }
 
             if (bookingStatus != "Pending" && bookingStatus != "AwaitingPayment")
@@ -577,13 +610,165 @@ public sealed class MobileBookingService(
                 seatPrice,
                 finalStatus,
                 null,
-                ticketNumber);
+                ticketNumber,
+                plateNumber);
         }
         catch
         {
             await transaction.RollbackAsync(cancellationToken);
             throw;
         }
+    }
+
+    public async Task<IReadOnlyList<PassengerTicketResponse>> GetPassengerTicketsAsync(
+        Guid passengerId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        var tickets = new List<PassengerTicketResponse>();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT tk.ticket_id, tk.ticket_number, t.trip_id, r.origin, r.destination, b.bus_name, bl.level_name, b.plate_number, CAST(ts.seat_number AS int), bk.total_amount, tk.issued_at, t.departure_time, tk.ticket_status
+            FROM dbo.Tickets tk
+            INNER JOIN dbo.BookingSeats bs ON bs.booking_seat_id = tk.booking_seat_id
+            INNER JOIN dbo.Bookings bk ON bk.booking_id = bs.booking_id
+            INNER JOIN dbo.Trips t ON t.trip_id = bk.trip_id
+            INNER JOIN dbo.Routes r ON r.route_id = t.route_id
+            INNER JOIN dbo.Buses b ON b.bus_id = t.bus_id
+            INNER JOIN dbo.BusLevels bl ON bl.bus_level_id = b.bus_level_id
+            INNER JOIN dbo.TripSeats ts ON ts.trip_seat_id = bs.trip_seat_id
+            WHERE bk.passenger_id = @passengerId AND tk.ticket_status = 'Issued'
+            ORDER BY tk.issued_at DESC;
+            """;
+        command.Parameters.Add("@passengerId", SqlDbType.UniqueIdentifier).Value = passengerId;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            tickets.Add(new PassengerTicketResponse(
+                reader.GetInt64(0).ToString(),
+                reader.GetString(1),
+                reader.GetInt64(2).ToString(),
+                reader.GetString(3),
+                reader.GetString(4),
+                reader.GetString(5),
+                reader.GetString(6),
+                reader.GetString(7),
+                reader.GetInt32(8),
+                1,
+                reader.GetDecimal(9),
+                new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(10), DateTimeKind.Utc)),
+                new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(11), DateTimeKind.Utc)),
+                reader.GetString(12)));
+        }
+
+        return tickets;
+    }
+
+    public async Task DeletePassengerTicketAsync(
+        Guid passengerId,
+        long ticketId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(
+            IsolationLevel.Serializable,
+            cancellationToken);
+
+        try
+        {
+            await using var select = connection.CreateCommand();
+            select.Transaction = transaction;
+            select.CommandText = """
+                SELECT tk.booking_seat_id, bs.booking_id, bs.trip_seat_id
+                FROM dbo.Tickets tk WITH (UPDLOCK, HOLDLOCK)
+                INNER JOIN dbo.BookingSeats bs ON bs.booking_seat_id = tk.booking_seat_id
+                INNER JOIN dbo.Bookings bk ON bk.booking_id = bs.booking_id
+                WHERE tk.ticket_id = @ticketId AND bk.passenger_id = @passengerId AND tk.ticket_status = 'Issued';
+                """;
+            select.Parameters.Add("@ticketId", SqlDbType.BigInt).Value = ticketId;
+            select.Parameters.Add("@passengerId", SqlDbType.UniqueIdentifier).Value = passengerId;
+
+            long bookingSeatId, bookingId, tripSeatId;
+            await using (var reader = await select.ExecuteReaderAsync(cancellationToken))
+            {
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    throw new BookingNotFoundException("That ticket was not found or is already cancelled.");
+                }
+                bookingSeatId = reader.GetInt64(0);
+                bookingId = reader.GetInt64(1);
+                tripSeatId = reader.GetInt64(2);
+            }
+
+            await using var update = connection.CreateCommand();
+            update.Transaction = transaction;
+            update.CommandText = """
+                UPDATE dbo.Tickets SET ticket_status = 'Cancelled' WHERE ticket_id = @ticketId;
+                UPDATE dbo.BookingSeats SET booking_seat_status = 'Cancelled' WHERE booking_seat_id = @bookingSeatId;
+                UPDATE dbo.Bookings SET booking_status = 'Cancelled', updated_at = SYSUTCDATETIME() WHERE booking_id = @bookingId;
+                UPDATE dbo.TripSeats SET seat_status = 'Available', hold_expires_at = NULL WHERE trip_seat_id = @tripSeatId;
+                """;
+            update.Parameters.Add("@ticketId", SqlDbType.BigInt).Value = ticketId;
+            update.Parameters.Add("@bookingSeatId", SqlDbType.BigInt).Value = bookingSeatId;
+            update.Parameters.Add("@bookingId", SqlDbType.BigInt).Value = bookingId;
+            update.Parameters.Add("@tripSeatId", SqlDbType.BigInt).Value = tripSeatId;
+            await update.ExecuteNonQueryAsync(cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    public async Task ChangePasswordAsync(
+        Guid userId,
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.OldPassword) || string.IsNullOrWhiteSpace(request.NewPassword))
+        {
+            throw new ArgumentException("Enter your current password and your new password.");
+        }
+
+        if (request.NewPassword.Length < 8)
+        {
+            throw new ArgumentException("New password must be at least 8 characters long.");
+        }
+
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        string currentHash;
+        await using (var select = connection.CreateCommand())
+        {
+            select.CommandText = "SELECT password_hash FROM dbo.Users WHERE user_id = @userId;";
+            select.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = userId;
+            var result = await select.ExecuteScalarAsync(cancellationToken);
+            if (result is null or DBNull)
+            {
+                throw new BookingNotFoundException("User account not found.");
+            }
+            currentHash = (string)result;
+        }
+
+        if (!PasswordHasher.Verify(request.OldPassword, currentHash))
+        {
+            throw new ArgumentException("Your current password is incorrect.");
+        }
+
+        var newHash = PasswordHasher.Hash(request.NewPassword);
+        await using var update = connection.CreateCommand();
+        update.CommandText = "UPDATE dbo.Users SET password_hash = @newHash, updated_at = SYSUTCDATETIME() WHERE user_id = @userId;";
+        update.Parameters.Add("@newHash", SqlDbType.NVarChar, 255).Value = newHash;
+        update.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = userId;
+        await update.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task<ProfileResponse> UpdateProfileAsync(
@@ -593,23 +778,39 @@ public sealed class MobileBookingService(
     {
         var fullName = request.FullName?.Trim();
         var phone = PassengerSignUpValidation.NormalizePhone(request.PhoneNumber);
+        var email = request.Email?.Trim().ToLowerInvariant();
+
         if (string.IsNullOrWhiteSpace(fullName) ||
             fullName.Length is < 2 or > 100 ||
-            phone.Length is < 7 or > 20)
+            phone.Length is < 7 or > 20 ||
+            string.IsNullOrWhiteSpace(email))
         {
-            throw new ArgumentException("Enter a name and a valid phone number.");
+            throw new ArgumentException("Enter a valid name, email address, and phone number.");
         }
 
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
+
+        await using (var checkEmail = connection.CreateCommand())
+        {
+            checkEmail.CommandText = "SELECT COUNT(*) FROM dbo.Users WHERE email = @email AND user_id <> @userId;";
+            checkEmail.Parameters.Add("@email", SqlDbType.VarChar, 254).Value = email;
+            checkEmail.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = userId;
+            if (Convert.ToInt32(await checkEmail.ExecuteScalarAsync(cancellationToken)) > 0)
+            {
+                throw new ArgumentException("An account with that email address already exists.");
+            }
+        }
+
         await using var command = connection.CreateCommand();
         command.CommandText = """
             UPDATE dbo.Users
-            SET full_name = @fullName, phone_number = @phone, updated_at = SYSUTCDATETIME()
+            SET full_name = @fullName, phone_number = @phone, email = @email, updated_at = SYSUTCDATETIME()
             WHERE user_id = @userId;
             """;
         command.Parameters.Add("@fullName", SqlDbType.NVarChar, 100).Value = fullName;
         command.Parameters.Add("@phone", SqlDbType.VarChar, 20).Value = phone;
+        command.Parameters.Add("@email", SqlDbType.VarChar, 254).Value = email;
         command.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = userId;
         var rows = await command.ExecuteNonQueryAsync(cancellationToken);
         if (rows == 0)

@@ -20,8 +20,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.busbooking.mobile.data.AuthSessionStore
 import com.busbooking.mobile.data.BookingRepository
+import com.busbooking.mobile.model.PassengerTicketResponse
 import com.busbooking.mobile.model.PassengerTrip
 import com.busbooking.mobile.model.ReservationResponse
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.snackbar.Snackbar
@@ -54,16 +56,55 @@ class PassengerDashboardActivity : AppCompatActivity() {
             return
         }
 
+        setupBottomNavigation()
         findViewById<MaterialButton>(R.id.btnPassengerLogout).setOnClickListener { signOut() }
         findViewById<MaterialButton>(R.id.btnSavePassengerProfile).setOnClickListener { saveProfile() }
-        findViewById<TextView>(R.id.tvPassengerGreeting).text = getString(
-            R.string.greeting_format,
-            session?.fullName.orEmpty()
-        )
+        findViewById<MaterialButton>(R.id.btnChangePassengerPassword).setOnClickListener { changePassword() }
+
+        findViewById<TextView>(R.id.tvPassengerGreeting).text = "Hello, ${session?.fullName.orEmpty()}"
 
         setupRouteFilter()
         loadProfile()
         loadTrips()
+        loadTickets()
+    }
+
+    private fun setupBottomNavigation() {
+        val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNavPassenger)
+        val bookTab = findViewById<View>(R.id.scrollPassengerBookTab)
+        val ticketsTab = findViewById<View>(R.id.scrollPassengerTicketsTab)
+        val profileTab = findViewById<View>(R.id.scrollPassengerProfileTab)
+        val headerTitle = findViewById<TextView>(R.id.tvPassengerHeaderTitle)
+
+        bottomNav.setOnItemSelectedListener { item ->
+            when (item.itemId) {
+                R.id.nav_passenger_trips -> {
+                    bookTab.visibility = View.VISIBLE
+                    ticketsTab.visibility = View.GONE
+                    profileTab.visibility = View.GONE
+                    headerTitle.text = "Book Trips"
+                    loadTrips()
+                    true
+                }
+                R.id.nav_passenger_tickets -> {
+                    bookTab.visibility = View.GONE
+                    ticketsTab.visibility = View.VISIBLE
+                    profileTab.visibility = View.GONE
+                    headerTitle.text = "My Tickets"
+                    loadTickets()
+                    true
+                }
+                R.id.nav_passenger_profile -> {
+                    bookTab.visibility = View.GONE
+                    ticketsTab.visibility = View.GONE
+                    profileTab.visibility = View.VISIBLE
+                    headerTitle.text = "Profile & Settings"
+                    loadProfile()
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     private fun setupRouteFilter() {
@@ -130,7 +171,7 @@ class PassengerDashboardActivity : AppCompatActivity() {
 
     private fun createTripCard(trip: PassengerTrip): View {
         val card = MaterialCardView(this).apply {
-            radius = dp(18).toFloat()
+            radius = dp(16).toFloat()
             cardElevation = dp(1).toFloat()
             strokeWidth = dp(1)
             setStrokeColor(getColor(R.color.card_border))
@@ -144,28 +185,28 @@ class PassengerDashboardActivity : AppCompatActivity() {
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(16))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
         }
-        content.addView(label("${trip.origin} to ${trip.destination}", 19, true))
+        content.addView(label("${trip.origin} to ${trip.destination}", 18, true))
         content.addView(label(
             "${trip.busName} · ${trip.busLevel} · ${trip.seatCapacity} total seats",
             14
         ))
-        content.addView(label("Start: ${formatDeparture(trip.departureTime)}", 14))
-        content.addView(label("End: ${formatDeparture(trip.expectedArrival)}", 14))
+        content.addView(label("Departure: ${formatDeparture(trip.departureTime)}", 13))
+        content.addView(label("Expected Arrival: ${formatDeparture(trip.expectedArrival)}", 13))
         content.addView(label(
             "Fare per seat: ETB ${formatFare(trip.fare)}",
             15,
             true
         ))
         content.addView(label(
-            getString(R.string.seats_available_format, trip.seatsAvailable),
+            "Available Seats: ${trip.seatsAvailable} of ${trip.seatCapacity}",
             15,
             true
         ))
         content.addView(label(
             "Driver: ${trip.driverName}\nPhone: ${trip.driverPhone}",
-            14
+            13
         ))
         val bookButton = MaterialButton(this).apply {
             text = getString(R.string.select_seat)
@@ -194,8 +235,8 @@ class PassengerDashboardActivity : AppCompatActivity() {
                 minimumHeight = dp(48)
             }
             val params = GridLayout.LayoutParams().apply {
-                width = dp(52)
-                height = dp(52)
+                width = dp(50)
+                height = dp(50)
                 setMargins(dp(3), dp(3), dp(3), dp(3))
             }
             grid.addView(seat, params)
@@ -205,7 +246,7 @@ class PassengerDashboardActivity : AppCompatActivity() {
             addView(grid)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(420)
+                dp(400)
             )
         }
         val dialog = AlertDialog.Builder(this)
@@ -246,8 +287,9 @@ class PassengerDashboardActivity : AppCompatActivity() {
 
         val tvDetails = TextView(this).apply {
             text = "Trip: ${trip.origin} to ${trip.destination}\n" +
+                "Bus Plate Number: ${reservation.plateNumber ?: "N/A"}\n" +
                 "Seat Number: ${reservation.seatNumber}\n" +
-                "Total Amount: ETB ${formatFare(reservation.totalAmount)}"
+                "Total Price: ETB ${formatFare(reservation.totalAmount)}"
             textSize = 15f
             setTextColor(getColor(R.color.ink))
         }
@@ -283,7 +325,7 @@ class PassengerDashboardActivity : AppCompatActivity() {
                     dialog?.dismiss()
                     Snackbar.make(
                         findViewById(R.id.passengerRoot),
-                        "1 minute payment window expired. Seat hold was released.",
+                        "1 minute payment window expired. Held seat released.",
                         Snackbar.LENGTH_LONG
                     ).show()
                     loadTrips()
@@ -322,24 +364,28 @@ class PassengerDashboardActivity : AppCompatActivity() {
                 .onSuccess { result ->
                     if (result.status == "Paid") {
                         AlertDialog.Builder(this@PassengerDashboardActivity)
-                            .setTitle("Booking & Payment Successful!")
+                            .setTitle("Booking & Ticket Confirmed!")
                             .setMessage(
-                                "Ticket Issued Successfully!\n\n" +
-                                    "Ticket Number: ${result.ticketNumber}\n" +
+                                "Unique Ticket ID: ${result.ticketNumber}\n" +
+                                    "Bus Plate Number: ${result.plateNumber ?: "ET-B-10001"}\n" +
                                     "Seat Number: ${result.seatNumber}\n" +
-                                    "Booking ID: ${result.reservationId}\n" +
-                                    "Total Paid: ETB ${formatFare(result.totalAmount)}"
+                                    "Seats Bought: 1 seat\n" +
+                                    "Total Payment Amount: ETB ${formatFare(result.totalAmount)}"
                             )
-                            .setPositiveButton("OK") { dialog, _ -> dialog.dismiss() }
+                            .setPositiveButton("View in My Tickets") { d, _ ->
+                                d.dismiss()
+                                findViewById<BottomNavigationView>(R.id.bottomNavPassenger).selectedItemId = R.id.nav_passenger_tickets
+                            }
                             .show()
                     } else {
                         Snackbar.make(
                             findViewById(R.id.passengerRoot),
-                            "Payment was not completed. Seat released.",
+                            "Payment failed; seat released.",
                             Snackbar.LENGTH_LONG
                         ).show()
                     }
                     loadTrips()
+                    loadTickets()
                 }
                 .onFailure { error ->
                     showError(error)
@@ -348,18 +394,121 @@ class PassengerDashboardActivity : AppCompatActivity() {
         }
     }
 
+    private fun loadTickets() {
+        val token = session?.accessToken ?: return signOut()
+        val progress = findViewById<ProgressBar>(R.id.passengerProgress)
+        progress.visibility = View.VISIBLE
+        lifecycleScope.launch {
+            repository.getPassengerTickets(token)
+                .onSuccess(::renderTickets)
+                .onFailure(::showError)
+            progress.visibility = View.GONE
+        }
+    }
+
+    private fun renderTickets(tickets: List<PassengerTicketResponse>) {
+        val ticketList = findViewById<LinearLayout>(R.id.passengerTicketList)
+        ticketList.removeAllViews()
+        findViewById<TextView>(R.id.tvEmptyTickets).visibility =
+            if (tickets.isEmpty()) View.VISIBLE else View.GONE
+
+        tickets.forEach { ticket -> ticketList.addView(createTicketCard(ticket)) }
+    }
+
+    private fun createTicketCard(ticket: PassengerTicketResponse): View {
+        val card = MaterialCardView(this).apply {
+            radius = dp(16).toFloat()
+            cardElevation = dp(1).toFloat()
+            strokeWidth = dp(1)
+            setStrokeColor(getColor(R.color.brand_teal))
+            setCardBackgroundColor(getColor(R.color.card_surface))
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            params.topMargin = dp(12)
+            layoutParams = params
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        content.addView(label("Ticket ID: ${ticket.ticketNumber}", 17, true))
+        content.addView(label("Route: ${ticket.origin} to ${ticket.destination}", 15))
+        content.addView(label("Bus Plate Number: ${ticket.plateNumber} (${ticket.busName})", 14))
+        content.addView(label("Seat Number: ${ticket.seatNumber} · Seats Bought: ${ticket.seatsBought}", 14))
+        content.addView(label("Total Paid: ETB ${formatFare(ticket.totalAmount)}", 15, true))
+        content.addView(label("Departure: ${formatDeparture(ticket.departureTime)}", 13))
+
+        val deleteButton = MaterialButton(this).apply {
+            text = "Delete / Cancel Ticket"
+            isAllCaps = false
+            setOnClickListener { confirmDeleteTicket(ticket) }
+        }
+        content.addView(deleteButton)
+        card.addView(content)
+        return card
+    }
+
+    private fun confirmDeleteTicket(ticket: PassengerTicketResponse) {
+        AlertDialog.Builder(this)
+            .setTitle("Delete / Cancel Ticket")
+            .setMessage("Are you sure you want to cancel ticket '${ticket.ticketNumber}'? Your seat (Seat ${ticket.seatNumber}) will be released back to available status.")
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("Delete Ticket") { _, _ -> deleteTicket(ticket.ticketId) }
+            .show()
+    }
+
+    private fun deleteTicket(ticketId: String) {
+        val token = session?.accessToken ?: return signOut()
+        lifecycleScope.launch {
+            repository.deletePassengerTicket(token, ticketId)
+                .onSuccess {
+                    Snackbar.make(findViewById(R.id.passengerRoot), "Ticket deleted and seat released back to available!", Snackbar.LENGTH_LONG)
+                        .show()
+                    loadTickets()
+                    loadTrips()
+                }
+                .onFailure(::showError)
+        }
+    }
+
     private fun saveProfile() {
         val token = session?.accessToken ?: return signOut()
         val name = findViewById<TextInputEditText>(R.id.etPassengerName).text?.toString().orEmpty()
         val phone = findViewById<TextInputEditText>(R.id.etPassengerPhone).text?.toString().orEmpty()
+        val email = findViewById<TextInputEditText>(R.id.etPassengerEmail).text?.toString().orEmpty()
+
         lifecycleScope.launch {
-            repository.updateProfile(token, name, phone)
+            repository.updateProfile(token, name, phone, email)
                 .onSuccess {
                     Snackbar.make(
                         findViewById(R.id.passengerRoot),
                         R.string.profile_saved,
                         Snackbar.LENGTH_LONG
                     ).show()
+                    loadProfile()
+                }
+                .onFailure(::showError)
+        }
+    }
+
+    private fun changePassword() {
+        val token = session?.accessToken ?: return signOut()
+        val oldPass = findViewById<TextInputEditText>(R.id.etPassengerOldPassword).text?.toString().orEmpty()
+        val newPass = findViewById<TextInputEditText>(R.id.etPassengerNewPassword).text?.toString().orEmpty()
+
+        if (oldPass.isBlank() || newPass.isBlank()) {
+            Snackbar.make(findViewById(R.id.passengerRoot), "Enter your current and new passwords.", Snackbar.LENGTH_LONG).show()
+            return
+        }
+
+        lifecycleScope.launch {
+            repository.changePassword(token, oldPass, newPass)
+                .onSuccess {
+                    Snackbar.make(findViewById(R.id.passengerRoot), "Password changed successfully!", Snackbar.LENGTH_LONG).show()
+                    findViewById<TextInputEditText>(R.id.etPassengerOldPassword).setText("")
+                    findViewById<TextInputEditText>(R.id.etPassengerNewPassword).setText("")
                 }
                 .onFailure(::showError)
         }
@@ -391,7 +540,7 @@ class PassengerDashboardActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
-            params.topMargin = dp(6)
+            params.topMargin = dp(4)
             layoutParams = params
         }
 

@@ -45,7 +45,16 @@ data class ProfileUpdateRequest(
     @SerializedName("fullName")
     val fullName: String,
     @SerializedName("phoneNumber")
-    val phoneNumber: String
+    val phoneNumber: String,
+    @SerializedName("email")
+    val email: String
+)
+
+data class ChangePasswordRequest(
+    @SerializedName("oldPassword")
+    val oldPassword: String,
+    @SerializedName("newPassword")
+    val newPassword: String
 )
 
 data class DriverAssignment(
@@ -179,7 +188,40 @@ data class ReservationResponse(
     @SerializedName("reservedUntil")
     val reservedUntil: String?,
     @SerializedName("ticketNumber")
-    val ticketNumber: String?
+    val ticketNumber: String?,
+    @SerializedName("plateNumber")
+    val plateNumber: String?
+)
+
+data class PassengerTicketResponse(
+    @SerializedName("ticketId")
+    val ticketId: String,
+    @SerializedName("ticketNumber")
+    val ticketNumber: String,
+    @SerializedName("tripId")
+    val tripId: String,
+    @SerializedName("origin")
+    val origin: String,
+    @SerializedName("destination")
+    val destination: String,
+    @SerializedName("busName")
+    val busName: String,
+    @SerializedName("busLevel")
+    val busLevel: String,
+    @SerializedName("plateNumber")
+    val plateNumber: String,
+    @SerializedName("seatNumber")
+    val seatNumber: Int,
+    @SerializedName("seatsBought")
+    val seatsBought: Int,
+    @SerializedName("totalAmount")
+    val totalAmount: Double,
+    @SerializedName("issuedAt")
+    val issuedAt: String,
+    @SerializedName("departureTime")
+    val departureTime: String,
+    @SerializedName("ticketStatus")
+    val ticketStatus: String
 )
 
 data class SimulatePaymentRequest(

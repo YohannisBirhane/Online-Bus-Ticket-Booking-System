@@ -1,11 +1,13 @@
 package com.busbooking.mobile.data
 
+import com.busbooking.mobile.model.ChangePasswordRequest
 import com.busbooking.mobile.model.CreateTripRequest
 import com.busbooking.mobile.model.DriverDashboard
 import com.busbooking.mobile.model.DriverTrip
 import com.busbooking.mobile.model.LoginRequest
 import com.busbooking.mobile.model.LoginResponse
 import com.busbooking.mobile.model.PassengerSignUpRequest
+import com.busbooking.mobile.model.PassengerTicketResponse
 import com.busbooking.mobile.model.PassengerTrip
 import com.busbooking.mobile.model.ProfileResponse
 import com.busbooking.mobile.model.ProfileUpdateRequest
@@ -68,6 +70,17 @@ interface ApiService {
         @Body request: SimulatePaymentRequest
     ): Response<ReservationResponse>
 
+    @GET("api/passenger/tickets")
+    suspend fun getPassengerTickets(
+        @Header("Authorization") authorization: String
+    ): Response<List<PassengerTicketResponse>>
+
+    @DELETE("api/passenger/tickets/{ticketId}")
+    suspend fun deletePassengerTicket(
+        @Header("Authorization") authorization: String,
+        @Path("ticketId") ticketId: String
+    ): Response<Unit>
+
     @GET("api/profile")
     suspend fun getProfile(
         @Header("Authorization") authorization: String
@@ -78,6 +91,12 @@ interface ApiService {
         @Header("Authorization") authorization: String,
         @Body request: ProfileUpdateRequest
     ): Response<ProfileResponse>
+
+    @PUT("api/profile/password")
+    suspend fun changePassword(
+        @Header("Authorization") authorization: String,
+        @Body request: ChangePasswordRequest
+    ): Response<Unit>
 
     companion object {
         private const val BASE_URL = "http://127.0.0.1:5000/"

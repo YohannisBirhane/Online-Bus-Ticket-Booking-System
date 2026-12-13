@@ -19,7 +19,14 @@ public sealed record ProfileResponse(
     string PhoneNumber,
     string Role);
 
-public sealed record ProfileUpdateRequest(string? FullName, string? PhoneNumber);
+public sealed record ProfileUpdateRequest(
+    string? FullName,
+    string? PhoneNumber,
+    string? Email);
+
+public sealed record ChangePasswordRequest(
+    string? OldPassword,
+    string? NewPassword);
 
 public sealed record DriverAssignmentResponse(
     long BusId,
@@ -89,6 +96,23 @@ public sealed record ReservationResponse(
     decimal TotalAmount,
     string Status,
     DateTimeOffset? ReservedUntil,
-    string? TicketNumber);
+    string? TicketNumber,
+    string? PlateNumber);
+
+public sealed record PassengerTicketResponse(
+    string TicketId,
+    string TicketNumber,
+    string TripId,
+    string Origin,
+    string Destination,
+    string BusName,
+    string BusLevel,
+    string PlateNumber,
+    int SeatNumber,
+    int SeatsBought,
+    decimal TotalAmount,
+    DateTimeOffset IssuedAt,
+    DateTimeOffset DepartureTime,
+    string TicketStatus);
 
 public sealed record SimulatePaymentRequest(bool Succeeded);

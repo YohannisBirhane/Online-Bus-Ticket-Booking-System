@@ -1,9 +1,11 @@
 package com.busbooking.mobile.data
 
+import com.busbooking.mobile.model.ChangePasswordRequest
 import com.busbooking.mobile.model.CreateTripRequest
 import com.busbooking.mobile.model.DriverDashboard
 import com.busbooking.mobile.model.LoginRequest
 import com.busbooking.mobile.model.LoginResponse
+import com.busbooking.mobile.model.PassengerTicketResponse
 import com.busbooking.mobile.model.PassengerTrip
 import com.busbooking.mobile.model.ProfileResponse
 import com.busbooking.mobile.model.ProfileUpdateRequest
@@ -56,17 +58,35 @@ class BookingRepository(private val apiService: ApiService = ApiService.create()
         )
     }
 
+    suspend fun getPassengerTickets(token: String): Result<List<PassengerTicketResponse>> =
+        execute { apiService.getPassengerTickets(bearer(token)) }
+
+    suspend fun deletePassengerTicket(token: String, ticketId: String): Result<Unit> =
+        executeUnit { apiService.deletePassengerTicket(bearer(token), ticketId) }
+
     suspend fun getProfile(token: String): Result<ProfileResponse> =
         execute { apiService.getProfile(bearer(token)) }
 
     suspend fun updateProfile(
         token: String,
         fullName: String,
-        phoneNumber: String
+        phoneNumber: String,
+        email: String
     ): Result<ProfileResponse> = execute {
         apiService.updateProfile(
             bearer(token),
-            ProfileUpdateRequest(fullName, phoneNumber)
+            ProfileUpdateRequest(fullName, phoneNumber, email)
+        )
+    }
+
+    suspend fun changePassword(
+        token: String,
+        oldPassword: String,
+        newPassword: String
+    ): Result<Unit> = executeUnit {
+        apiService.changePassword(
+            bearer(token),
+            ChangePasswordRequest(oldPassword, newPassword)
         )
     }
 

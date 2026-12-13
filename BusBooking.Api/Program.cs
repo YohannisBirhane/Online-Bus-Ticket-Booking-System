@@ -191,6 +191,10 @@ app.MapPost("/api/driver/trips", async (
     {
         return Results.BadRequest(new { message = exception.Message });
     }
+    catch (BookingConflictException exception)
+    {
+        return Results.Conflict(new { message = exception.Message });
+    }
     catch (BookingNotFoundException exception)
     {
         return Results.Conflict(new { message = exception.Message });
@@ -375,6 +379,76 @@ app.MapPost("/api/passenger/reservations/{reservationId}/simulate-payment", asyn
     }
 });
 
+app.MapGet("/api/passenger/tickets", async (
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Passenger"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    try
+    {
+        return Results.Ok(await mobileBookingService.GetPassengerTicketsAsync(
+            session.UserId,
+            cancellationToken));
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not load passenger tickets.");
+        return Results.Json(new { message = "Tickets are unavailable." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapDelete("/api/passenger/tickets/{ticketId}", async (
+    string ticketId,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Passenger"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    if (!long.TryParse(ticketId, out var parsedTicketId))
+    {
+        return Results.BadRequest(new { message = "Invalid ticket ID format." });
+    }
+
+    try
+    {
+        await mobileBookingService.DeletePassengerTicketAsync(
+            session.UserId,
+            parsedTicketId,
+            cancellationToken);
+        return Results.NoContent();
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not cancel ticket {TicketId}.", ticketId);
+        return Results.Json(new { message = "The ticket could not be cancelled." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
 app.MapGet("/api/profile", async (
     HttpContext context,
     CancellationToken cancellationToken) =>
@@ -445,6 +519,47 @@ app.MapPut("/api/profile", async (
     {
         app.Logger.LogError(exception, "Could not update a user profile.");
         return Results.Json(new { message = "The profile could not be updated." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapPut("/api/profile/password", async (
+    ChangePasswordRequest request,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Driver") &&
+        !ApiAuthorization.HasRole(session, "Passenger"))
+    {
+        return Results.Forbid();
+    }
+
+    try
+    {
+        await mobileBookingService.ChangePasswordAsync(
+            session.UserId,
+            request,
+            cancellationToken);
+        return Results.Ok(new { message = "Password changed successfully." });
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { message = exception.Message });
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not update user password.");
+        return Results.Json(new { message = "The password could not be updated." },
             statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 });
