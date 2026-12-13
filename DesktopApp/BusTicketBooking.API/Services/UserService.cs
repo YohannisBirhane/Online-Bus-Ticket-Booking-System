@@ -54,11 +54,18 @@ public sealed class UserService : IUserService
             return Failure("Email address is already registered.");
         }
 
+        var username = string.IsNullOrWhiteSpace(dto.Username) ? email : dto.Username.Trim();
+        if (await IsUsernameTakenAsync(username))
+        {
+            return Failure("Username is already in use.");
+        }
+
         var role = await FindRoleAsync(UserRoles.Passenger);
         var user = new ScriptUser
         {
             RoleId = role.RoleId,
             FullName = string.IsNullOrWhiteSpace(dto.FullName) ? email : dto.FullName.Trim(),
+            Username = username,
             Email = email,
             PhoneNumber = dto.Phone?.Trim() ?? string.Empty,
             AccountStatus = "Active",
@@ -82,7 +89,8 @@ public sealed class UserService : IUserService
 
         var user = await _context.Users
             .Include(item => item.Role)
-            .FirstOrDefaultAsync(item => item.Email.ToLower() == email);
+            .FirstOrDefaultAsync(item =>
+                item.Email.ToLower() == email || item.Username.ToLower() == email);
         if (user is null ||
             _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, dto.Password) == PasswordVerificationResult.Failed)
         {
@@ -159,6 +167,7 @@ public sealed class UserService : IUserService
             {
                 query = query.Where(user =>
                     user.FullName.ToLower().Contains(term) ||
+                        user.Username.ToLower().Contains(term) ||
                     user.Email.ToLower().Contains(term) ||
                     user.PhoneNumber.ToLower().Contains(term));
             }
@@ -196,11 +205,11 @@ public sealed class UserService : IUserService
         {
             return FailureResult<AdminUserDto>(StatusCodes.Status400BadRequest, validationError);
         }
-        if (normalizedRole is not (UserRoles.TicketOfficer or UserRoles.Driver))
+        if (normalizedRole != UserRoles.TicketOfficer)
         {
             return FailureResult<AdminUserDto>(
                 StatusCodes.Status400BadRequest,
-                "Administrators can create Ticket Officer or Driver accounts only.");
+                "Use Driver Management to create Driver accounts. This endpoint creates Ticket Officer accounts only.");
         }
         if (dto.ConfirmPassword is not null && dto.Password != dto.ConfirmPassword)
         {
@@ -212,12 +221,18 @@ public sealed class UserService : IUserService
         {
             return FailureResult<AdminUserDto>(StatusCodes.Status409Conflict, $"Email '{email}' is already registered.");
         }
+        var username = dto.Username.Trim();
+        if (string.IsNullOrWhiteSpace(username) || await IsUsernameTakenAsync(username))
+        {
+            return FailureResult<AdminUserDto>(StatusCodes.Status409Conflict, $"Username '{username}' is already in use.");
+        }
 
         var role = await FindRoleAsync(normalizedRole);
         var entity = new ScriptUser
         {
             RoleId = role.RoleId,
             FullName = dto.FullName.Trim(),
+            Username = username,
             Email = email,
             PhoneNumber = dto.Phone.Trim(),
             AccountStatus = normalizedStatus,
@@ -225,15 +240,6 @@ public sealed class UserService : IUserService
         };
         entity.PasswordHash = _passwordHasher.HashPassword(entity, dto.Password);
         _context.Users.Add(entity);
-        if (normalizedRole.Equals(UserRoles.Driver, StringComparison.OrdinalIgnoreCase))
-        {
-            _context.Drivers.Add(new Driver
-            {
-                User = entity,
-                DriverStatus = NormalizeDriverStatus(normalizedStatus),
-                AssignedAt = DateTime.UtcNow
-            });
-        }
         await _context.SaveChangesAsync();
         entity.Role = role;
         return SuccessResult(ToDto(entity), StatusCodes.Status201Created, "User created successfully.");
@@ -281,8 +287,14 @@ public sealed class UserService : IUserService
         {
             return FailureResult<AdminUserDto>(StatusCodes.Status409Conflict, $"Email '{email}' is already registered.");
         }
+        var username = dto.Username.Trim();
+        if (string.IsNullOrWhiteSpace(username) || await IsUsernameTakenAsync(username, existing.UserId))
+        {
+            return FailureResult<AdminUserDto>(StatusCodes.Status409Conflict, $"Username '{username}' is already in use.");
+        }
 
         existing.FullName = dto.FullName.Trim();
+        existing.Username = username;
         existing.Email = email;
         existing.PhoneNumber = dto.Phone.Trim();
         existing.AccountStatus = normalizedStatus;
@@ -406,7 +418,15 @@ public sealed class UserService : IUserService
     {
         var cleanEmail = email.Trim().ToLowerInvariant();
         return _context.Users.AnyAsync(user =>
-            user.Email.ToLower() == cleanEmail &&
+            (user.Email.ToLower() == cleanEmail || user.Username.ToLower() == cleanEmail) &&
+            (!excludingUserId.HasValue || user.UserId != excludingUserId.Value));
+    }
+
+    private Task<bool> IsUsernameTakenAsync(string username, Guid? excludingUserId = null)
+    {
+        var cleanUsername = username.Trim().ToLowerInvariant();
+        return _context.Users.AnyAsync(user =>
+            (user.Username.ToLower() == cleanUsername || user.Email.ToLower() == cleanUsername) &&
             (!excludingUserId.HasValue || user.UserId != excludingUserId.Value));
     }
 
@@ -414,7 +434,7 @@ public sealed class UserService : IUserService
         user.UserId.ToString(),
         user.UserId.ToString(),
         user.FullName,
-        user.Email,
+        user.Username,
         user.Email,
         user.PhoneNumber,
         string.Empty,
