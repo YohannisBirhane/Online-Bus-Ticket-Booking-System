@@ -136,6 +136,9 @@ public partial class ScriptDbContext : DbContext
                 table.HasCheckConstraint(
                     "CK_Drivers_Status",
                     "[driver_status] IN ('Active', 'Inactive', 'Suspended')"));
+            entity.HasIndex(e => e.LicenseNumber, "UQ_Drivers_LicenseNumber")
+                .IsUnique()
+                .HasFilter("[license_number] IS NOT NULL");
             entity.Property(e => e.DriverId).HasDefaultValueSql("(newsequentialid())");
             entity.Property(e => e.DriverStatus).HasDefaultValue("Active");
 
@@ -318,6 +321,7 @@ public partial class ScriptDbContext : DbContext
                 table.HasCheckConstraint(
                     "CK_Users_Status",
                     "[account_status] IN ('Active', 'Inactive', 'Suspended', 'Pending')"));
+            entity.HasIndex(e => e.Username, "UQ_Users_Username").IsUnique();
             entity.Property(e => e.UserId).HasDefaultValueSql("(newsequentialid())");
             entity.Property(e => e.AccountStatus).HasDefaultValue("Active");
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(sysutcdatetime())");
