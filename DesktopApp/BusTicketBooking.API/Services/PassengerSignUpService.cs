@@ -60,15 +60,16 @@ public sealed class PassengerSignUpService(
         await using var insertCommand = connection.CreateCommand();
         insertCommand.CommandText = """
             INSERT INTO dbo.Users
-                (user_id, role_id, full_name, email, password_hash, phone_number,
+                (user_id, role_id, full_name, username, email, password_hash, phone_number,
                  profile_image, account_status, created_at)
             VALUES
-                (@userId, @roleId, @fullName, @email, @passwordHash, @phoneNumber,
+                (@userId, @roleId, @fullName, @username, @email, @passwordHash, @phoneNumber,
                  NULL, 'Active', SYSUTCDATETIME());
             """;
         insertCommand.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = userId;
         insertCommand.Parameters.Add("@roleId", SqlDbType.SmallInt).Value = roleId;
         insertCommand.Parameters.Add("@fullName", SqlDbType.NVarChar, 100).Value = fullName;
+        insertCommand.Parameters.Add("@username", SqlDbType.VarChar, 254).Value = email;
         insertCommand.Parameters.Add("@email", SqlDbType.VarChar, 254).Value = email;
         insertCommand.Parameters.Add("@passwordHash", SqlDbType.NVarChar, 255).Value = passwordHash;
         insertCommand.Parameters.Add("@phoneNumber", SqlDbType.VarChar, 20).Value = phoneNumber;
