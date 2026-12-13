@@ -32,3 +32,68 @@ Authorization: Bearer {{adminLogin.response.body.$.token}}
 Content-Type: application/json
 
 "Refund note"
+
+### List drivers, optionally pass status=Active or status=Inactive and search=...
+GET {{baseUrl}}/api/drivers
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+
+### Filter drivers by account status and search by name, phone, license, or username
+GET {{baseUrl}}/api/drivers?status=Active&search=driver
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+
+### A missing Driver ID returns 404
+GET {{baseUrl}}/api/drivers/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+
+### Register a driver
+# @name createDriver
+POST {{baseUrl}}/api/drivers
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "fullName": "Test Driver",
+  "phoneNumber": "+251911000000",
+  "email": "test.driver@example.com",
+  "licenseNumber": "TEST-DL-0001",
+  "licenseCategory": "C",
+  "username": "test.driver",
+  "password": "DriverTest#2026",
+  "accountStatus": "Active"
+}
+
+### Read driver details
+GET {{baseUrl}}/api/drivers/{{createDriver.response.body.$.driverId}}
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+
+### Update driver contact and license information
+PUT {{baseUrl}}/api/drivers/{{createDriver.response.body.$.driverId}}
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "fullName": "Test Driver Updated",
+  "phoneNumber": "+251911000000",
+  "email": "test.driver@example.com",
+  "licenseNumber": "TEST-DL-0001",
+  "licenseCategory": "C"
+}
+
+### Activate or deactivate a driver account
+PATCH {{baseUrl}}/api/drivers/{{createDriver.response.body.$.driverId}}/status
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "accountStatus": "Inactive"
+}
+
+### Reset driver login credentials
+POST {{baseUrl}}/api/drivers/{{createDriver.response.body.$.driverId}}/reset-password
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "newPassword": "NewDriverPass#2026",
+  "confirmNewPassword": "NewDriverPass#2026"
+}
