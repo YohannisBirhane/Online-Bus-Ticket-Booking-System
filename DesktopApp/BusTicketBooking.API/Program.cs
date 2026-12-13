@@ -22,6 +22,7 @@ builder.Services.AddDbContext<ScriptDbContext>(options =>
 
 // 3. Dependency Injection (Slide 22)
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IDriverManagementService, DriverManagementService>();
 builder.Services.AddScoped<IDesktopDataService, DesktopDataService>();
 builder.Services.AddScoped<DatabaseInitializer>();
 builder.Services.AddScoped<IPasswordHasher<ScriptUser>, PasswordHasher<ScriptUser>>();
