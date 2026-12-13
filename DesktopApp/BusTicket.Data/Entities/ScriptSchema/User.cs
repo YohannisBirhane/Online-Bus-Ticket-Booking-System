@@ -20,6 +20,11 @@ public partial class User
     [StringLength(100)]
     public string FullName { get; set; } = null!;
 
+    [Column("username")]
+    [StringLength(254)]
+    [Unicode(false)]
+    public string Username { get; set; } = null!;
+
     [Column("email")]
     [StringLength(254)]
     [Unicode(false)]
