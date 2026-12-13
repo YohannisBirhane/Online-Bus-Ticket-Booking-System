@@ -129,6 +129,53 @@ namespace Bus_Ticket_mgmt.Services
             await EnsureSuccessAsync(response).ConfigureAwait(false);
         }
 
+        public async Task<List<ApiDriverDto>> GetDriversAsync(string? status = null, string? search = null)
+        {
+            var query = new List<string>();
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                query.Add("status=" + Uri.EscapeDataString(status));
+            }
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                query.Add("search=" + Uri.EscapeDataString(search));
+            }
+
+            var path = "api/drivers";
+            if (query.Count > 0)
+            {
+                path += "?" + string.Join("&", query);
+            }
+
+            using var response = await _httpClient.GetAsync(path).ConfigureAwait(false);
+            await EnsureSuccessAsync(response).ConfigureAwait(false);
+            return await response.Content.ReadFromJsonAsync<List<ApiDriverDto>>().ConfigureAwait(false)
+                ?? throw new InvalidDataException("The API returned no driver list.");
+        }
+
+        public Task<ApiDriverDto?> CreateDriverAsync(ApiCreateDriverDto request) =>
+            PostAsync<ApiCreateDriverDto, ApiDriverDto>("api/drivers", request);
+
+        public Task<ApiDriverDto?> UpdateDriverAsync(Guid driverId, ApiUpdateDriverDto request) =>
+            PutAsync<ApiUpdateDriverDto, ApiDriverDto>($"api/drivers/{driverId:D}", request);
+
+        public Task<ApiDriverDto?> UpdateDriverStatusAsync(Guid driverId, string accountStatus) =>
+            PatchAsync<ApiUpdateDriverStatusDto, ApiDriverDto>(
+                $"api/drivers/{driverId:D}/status",
+                new ApiUpdateDriverStatusDto { AccountStatus = accountStatus });
+
+        public async Task ResetDriverPasswordAsync(Guid driverId, string newPassword)
+        {
+            using var response = await _httpClient.PostAsJsonAsync(
+                $"api/drivers/{driverId:D}/reset-password",
+                new ApiResetDriverPasswordDto
+                {
+                    NewPassword = newPassword,
+                    ConfirmNewPassword = newPassword
+                }).ConfigureAwait(false);
+            await EnsureSuccessAsync(response).ConfigureAwait(false);
+        }
+
         public Task<List<ApiBusDto>?> GetBusesAsync() => GetAsync<List<ApiBusDto>>("api/desktop/buses");
         public Task<ApiBusDto?> CreateBusAsync(ApiBusDto dto) => PostAsync<ApiBusDto, ApiBusDto>("api/desktop/buses", dto);
         public Task<ApiBusDto?> UpdateBusAsync(string code, ApiBusDto dto) => PutAsync<ApiBusDto, ApiBusDto>($"api/desktop/buses/{Encode(code)}", dto);
