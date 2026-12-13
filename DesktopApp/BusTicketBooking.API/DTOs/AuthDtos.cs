@@ -4,6 +4,7 @@ namespace BusTicketBooking.API.DTOs;
 
 public class RegisterDto
 {
+    [StringLength(50, MinimumLength = 3)]
     public string? Username { get; set; }
     public string? FullName { get; set; }
 
@@ -25,7 +26,8 @@ public class LoginDto
     [Required]
     public string Password { get; set; } = string.Empty;
 
-    public string GetIdentifier() => Email?.Trim() ?? string.Empty;
+    public string GetIdentifier() =>
+        !string.IsNullOrWhiteSpace(Username) ? Username.Trim() : Email?.Trim() ?? string.Empty;
 }
 
 public class ChangePasswordDto
