@@ -21,6 +21,16 @@ public partial class Driver
     [Unicode(false)]
     public string DriverStatus { get; set; } = null!;
 
+    [Column("license_number")]
+    [StringLength(50)]
+    [Unicode(false)]
+    public string? LicenseNumber { get; set; }
+
+    [Column("license_category")]
+    [StringLength(50)]
+    [Unicode(false)]
+    public string? LicenseCategory { get; set; }
+
     [Column("assigned_at")]
     [Precision(0)]
     public DateTime? AssignedAt { get; set; }
