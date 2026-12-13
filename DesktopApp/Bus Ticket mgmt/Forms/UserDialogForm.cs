@@ -39,7 +39,7 @@ namespace Bus_Ticket_mgmt.Forms
             if (_apiClient != null)
             {
                 cmbRole.Items.Clear();
-                cmbRole.Items.AddRange(new object[] { "Ticket Officer", "Driver" });
+                cmbRole.Items.Add("Ticket Officer");
             }
 
             InitializeFormMode();
@@ -73,7 +73,7 @@ namespace Bus_Ticket_mgmt.Forms
                 lblHeaderTitle.Text = _apiClient == null ? "Add New User" : "Register Ticket Officer";
                 lblHeaderSubtitle.Text = _apiClient == null
                     ? "Fill in user personal details and assign role permissions."
-                    : "Create a Ticket Officer or Driver account for desktop operations.";
+                    : "Create a Ticket Officer account for desktop operations.";
                 btnSave.Text = "Create User";
 
                 cmbRole.SelectedItem = _apiClient == null ? "Passenger" : "Ticket Officer";
@@ -186,10 +186,9 @@ namespace Bus_Ticket_mgmt.Forms
                 return;
             }
             if (_apiClient != null &&
-                !role.Equals("Ticket Officer", StringComparison.OrdinalIgnoreCase) &&
-                !role.Equals("Driver", StringComparison.OrdinalIgnoreCase))
+                !role.Equals("Ticket Officer", StringComparison.OrdinalIgnoreCase))
             {
-                MessageBox.Show("Administrators can create and manage Ticket Officer or Driver accounts only.", "Role Not Allowed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Use Driver Management to create and manage Driver accounts.", "Role Not Allowed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 cmbRole.Focus();
                 return;
             }
