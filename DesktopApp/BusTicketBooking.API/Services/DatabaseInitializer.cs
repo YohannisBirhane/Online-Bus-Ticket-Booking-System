@@ -83,6 +83,7 @@ public sealed class DatabaseInitializer(
             FullName = configuration["BootstrapAdmin:FullName"]?.Trim() is { Length: > 0 } fullName
                 ? fullName
                 : "System Administrator",
+            Username = email,
             Email = email,
             PhoneNumber = string.Empty,
             AccountStatus = "Active",
