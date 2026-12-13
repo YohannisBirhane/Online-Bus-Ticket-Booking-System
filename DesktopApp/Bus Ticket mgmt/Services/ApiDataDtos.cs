@@ -1,5 +1,51 @@
 namespace Bus_Ticket_mgmt.Services
 {
+    public class ApiDriverDto
+    {
+        public Guid DriverId { get; set; }
+        public Guid UserId { get; set; }
+        public string FullName { get; set; } = string.Empty;
+        public string PhoneNumber { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string? LicenseNumber { get; set; }
+        public string? LicenseCategory { get; set; }
+        public string Username { get; set; } = string.Empty;
+        public string AccountStatus { get; set; } = string.Empty;
+        public DateTimeOffset RegisteredAt { get; set; }
+    }
+
+    public class ApiCreateDriverDto
+    {
+        public string FullName { get; set; } = string.Empty;
+        public string PhoneNumber { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string LicenseNumber { get; set; } = string.Empty;
+        public string LicenseCategory { get; set; } = string.Empty;
+        public string Username { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+        public string AccountStatus { get; set; } = "Active";
+    }
+
+    public class ApiUpdateDriverDto
+    {
+        public string FullName { get; set; } = string.Empty;
+        public string PhoneNumber { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string LicenseNumber { get; set; } = string.Empty;
+        public string LicenseCategory { get; set; } = string.Empty;
+    }
+
+    public class ApiUpdateDriverStatusDto
+    {
+        public string AccountStatus { get; set; } = "Active";
+    }
+
+    public class ApiResetDriverPasswordDto
+    {
+        public string NewPassword { get; set; } = string.Empty;
+        public string ConfirmNewPassword { get; set; } = string.Empty;
+    }
+
     public class ApiBusDto
     {
         public string BusCode { get; set; } = string.Empty;
