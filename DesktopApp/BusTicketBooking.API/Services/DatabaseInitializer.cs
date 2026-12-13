@@ -28,13 +28,29 @@ public sealed class DatabaseInitializer(
 
         foreach (var (name, description) in Roles)
         {
-            if (!await context.Roles.AnyAsync(role => role.RoleName == name, cancellationToken))
+            var existingRole = await context.Roles.FirstOrDefaultAsync(role => role.RoleName == name, cancellationToken);
+            if (existingRole is null)
             {
-                context.Roles.Add(new Role { RoleName = name, Description = description });
+                context.Roles.Add(new Role
+                {
+                    RoleName = name,
+                    Description = description,
+                    Permissions = SystemSettingsService.GetDefaultPermissions(name)
+                });
+            }
+            else if (string.IsNullOrWhiteSpace(existingRole.Permissions))
+            {
+                existingRole.Permissions = SystemSettingsService.GetDefaultPermissions(name);
             }
         }
 
         await context.SaveChangesAsync(cancellationToken);
+
+        if (!await context.SystemSettings.AnyAsync(item => item.SettingId == SystemSettingsService.PrimarySettingId, cancellationToken))
+        {
+            context.SystemSettings.Add(SystemSettingsService.CreateDefaultSetting());
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         foreach (var levelName in new[] { "Standard", "Economy", "Business", "Premium", "Luxury", "Semi-Luxury", "Mini-Bus" })
         {

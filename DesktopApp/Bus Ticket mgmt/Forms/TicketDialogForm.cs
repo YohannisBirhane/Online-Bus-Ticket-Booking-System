@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Linq;
+using System.Net.Http;
 using System.Windows.Forms;
 using Bus_Ticket_mgmt.Data;
 using Bus_Ticket_mgmt.Models;
@@ -121,7 +122,8 @@ namespace Bus_Ticket_mgmt.Forms
             cmbBookingSelect.Items.Add("-- Select a booking --");
 
             var bookings = BookingStore.GetAll()
-                .Where(b => b.BookingStatus != "Cancelled" ||
+                .Where(b => (b.BookingStatus != "Cancelled" &&
+                             b.PaymentStatus.Equals("Paid", StringComparison.OrdinalIgnoreCase)) ||
                             (_isEditMode && b.BookingId.Equals(_editingTicket?.BookingId, StringComparison.OrdinalIgnoreCase)))
                 .OrderByDescending(b => b.BookingDate)
                 .ToList();
@@ -287,7 +289,21 @@ namespace Bus_Ticket_mgmt.Forms
                 _editingTicket.LuggageAllowance = luggage;
                 _editingTicket.Notes = notes;
 
-                TicketStore.Update(_editingTicket);
+                try
+                {
+                    if (!TicketStore.Update(_editingTicket))
+                    {
+                        MessageBox.Show("The API did not confirm the ticket update.", "Update Failed",
+                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+                }
+                catch (HttpRequestException ex)
+                {
+                    MessageBox.Show(ex.Message, "Ticket Update Failed",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
                 MessageBox.Show($"Ticket '{ticketId}' updated successfully.", "Ticket Updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             else
@@ -317,7 +333,16 @@ namespace Bus_Ticket_mgmt.Forms
                     LuggageAllowance = luggage
                 };
 
-                TicketStore.Add(newTicket);
+                try
+                {
+                    TicketStore.Add(newTicket);
+                }
+                catch (HttpRequestException ex)
+                {
+                    MessageBox.Show(ex.Message, "Ticket Issuance Failed",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
                 MessageBox.Show(
                     $"Ticket '{ticketId}' has been issued successfully!\n\n" +
                     $"• Passenger:   {passengerName}\n" +

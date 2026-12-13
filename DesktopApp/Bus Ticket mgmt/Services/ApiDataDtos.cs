@@ -144,6 +144,8 @@ namespace Bus_Ticket_mgmt.Services
         public DateTime IssuedDate { get; set; }
         public DateTime? BoardedTime { get; set; }
         public string VerifiedBy { get; set; } = string.Empty;
+        public string PaymentStatus { get; set; } = string.Empty;
+        public string IssuedByOfficer { get; set; } = string.Empty;
         public string LuggageAllowance { get; set; } = string.Empty;
         public string Notes { get; set; } = string.Empty;
     }
@@ -181,5 +183,104 @@ namespace Bus_Ticket_mgmt.Services
         public DateTime RecordedDate { get; set; }
         public string AttendedBy { get; set; } = string.Empty;
         public string ResolutionNotes { get; set; } = string.Empty;
+    }
+
+    public class ApiSystemSettingsDto
+    {
+        public string SystemName { get; set; } = string.Empty;
+        public string? SystemLogoPath { get; set; }
+        public string ContactEmail { get; set; } = string.Empty;
+        public string ContactPhone { get; set; } = string.Empty;
+        public string ContactAddress { get; set; } = string.Empty;
+
+        public bool AllowTicketCancellation { get; set; }
+        public int CancellationNoticeHours { get; set; }
+        public decimal RefundFeePercent { get; set; }
+        public int SeatHoldMinutes { get; set; }
+        public int MaxSeatsPerBooking { get; set; }
+
+        public bool EnableCashPayments { get; set; }
+        public bool EnableTelebirr { get; set; }
+        public bool EnableCbeBirr { get; set; }
+        public bool EnableChapa { get; set; }
+        public bool EnableCardPayments { get; set; }
+        public string Currency { get; set; } = "ETB";
+        public int PaymentTimeoutMinutes { get; set; }
+        public bool AllowRefunds { get; set; }
+
+        public bool EnableBookingNotifications { get; set; }
+        public bool EnablePaymentNotifications { get; set; }
+        public bool EnableTripDelayAlerts { get; set; }
+        public bool EnableDriverAssignmentAlerts { get; set; }
+
+        public int DefaultPageSize { get; set; }
+        public string DateFormat { get; set; } = "yyyy-MM-dd";
+        public bool AutoArchiveCompletedTrips { get; set; }
+        public bool MaintenanceMode { get; set; }
+        public DateTime UpdatedAt { get; set; }
+    }
+
+    public class ApiRolePermissionDto
+    {
+        public short RoleId { get; set; }
+        public string RoleName { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public int UserCount { get; set; }
+        public List<string> Permissions { get; set; } = new();
+    }
+
+    public class ApiUpdateRolePermissionDto
+    {
+        public string Description { get; set; } = string.Empty;
+        public List<string> Permissions { get; set; } = new();
+    }
+
+    public class ApiSystemSettingsBundleDto
+    {
+        public ApiSystemSettingsDto Settings { get; set; } = new();
+        public List<ApiRolePermissionDto> Roles { get; set; } = new();
+        public List<string> AvailablePermissions { get; set; } = new();
+    }
+
+    public class ApiProfileDetailsDto
+    {
+        public string Id { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
+        public string Username { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Phone { get; set; } = string.Empty;
+        public string Role { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public class ApiUpdateProfileDto
+    {
+        public string FullName { get; set; } = string.Empty;
+        public string Phone { get; set; } = string.Empty;
+    }
+
+    public class ApiChangePasswordDto
+    {
+        public string CurrentPassword { get; set; } = string.Empty;
+        public string NewPassword { get; set; } = string.Empty;
+        public string ConfirmNewPassword { get; set; } = string.Empty;
+    }
+
+    public class ApiOperationalPoliciesDto
+    {
+        public bool AllowTicketCancellation { get; set; } = true;
+        public int CancellationNoticeHours { get; set; } = 2;
+        public decimal RefundFeePercent { get; set; } = 10m;
+        public int SeatHoldMinutes { get; set; } = 15;
+        public int MaxSeatsPerBooking { get; set; } = 5;
+        public bool EnableCashPayments { get; set; } = true;
+        public bool EnableTelebirr { get; set; } = true;
+        public bool EnableCbeBirr { get; set; } = true;
+        public bool EnableChapa { get; set; } = true;
+        public bool EnableCardPayments { get; set; } = true;
+        public string Currency { get; set; } = "ETB";
+        public bool AllowRefunds { get; set; } = true;
+        public bool MaintenanceMode { get; set; }
     }
 }

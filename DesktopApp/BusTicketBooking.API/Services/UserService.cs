@@ -117,6 +117,49 @@ public sealed class UserService : IUserService
                 new UserAuthDto(user.UserId.ToString(), user.FullName, user.Email, user.PhoneNumber, user.Role.RoleName));
     }
 
+    public async Task<ServiceResult<ProfileDetailsDto>> GetProfileDetailsAsync(string userIdentifier)
+    {
+        var user = await FindUserAsync(userIdentifier, asNoTracking: true, includeRole: true);
+        return user is null
+            ? FailureResult<ProfileDetailsDto>(StatusCodes.Status404NotFound, "Authenticated user not found.")
+            : SuccessResult(ToProfileDetailsDto(user), StatusCodes.Status200OK, "Profile loaded.");
+    }
+
+    public async Task<ServiceResult<ProfileDetailsDto>> UpdateProfileAsync(string userIdentifier, UpdateProfileDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.FullName) || dto.FullName.Trim().Length < 2)
+        {
+            return FailureResult<ProfileDetailsDto>(StatusCodes.Status400BadRequest, "Full name must be at least 2 characters.");
+        }
+        if (string.IsNullOrWhiteSpace(dto.Phone) || dto.Phone.Trim().Length < 7)
+        {
+            return FailureResult<ProfileDetailsDto>(StatusCodes.Status400BadRequest, "Enter a valid phone number (at least 7 characters).");
+        }
+
+        var user = await FindUserAsync(userIdentifier, includeRole: true);
+        if (user is null)
+        {
+            return FailureResult<ProfileDetailsDto>(StatusCodes.Status404NotFound, "Authenticated user not found.");
+        }
+
+        user.FullName = dto.FullName.Trim();
+        user.PhoneNumber = dto.Phone.Trim();
+        user.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+
+        return SuccessResult(ToProfileDetailsDto(user), StatusCodes.Status200OK, "Profile updated successfully.");
+    }
+
+    private static ProfileDetailsDto ToProfileDetailsDto(ScriptUser user) => new(
+        user.UserId.ToString(),
+        user.FullName,
+        user.Username,
+        user.Email,
+        user.PhoneNumber,
+        user.Role.RoleName,
+        user.AccountStatus,
+        DateTime.SpecifyKind(user.CreatedAt, DateTimeKind.Utc));
+
     public async Task<ServiceResult<object?>> ChangePasswordAsync(string userIdentifier, ChangePasswordDto dto)
     {
         if (dto.ConfirmNewPassword is not null && dto.NewPassword != dto.ConfirmNewPassword)
@@ -312,6 +355,71 @@ public sealed class UserService : IUserService
         await _context.SaveChangesAsync();
         await _context.Entry(existing).Reference(user => user.Role).LoadAsync();
         return SuccessResult(ToDto(existing), StatusCodes.Status200OK, "User updated.");
+    }
+
+    public async Task<ServiceResult<AdminUserDto>> CreatePassengerAsync(CreatePassengerRequest dto)
+    {
+        var email = dto.Email.Trim();
+        if (await IsEmailTakenAsync(email))
+        {
+            return FailureResult<AdminUserDto>(StatusCodes.Status409Conflict, $"Email '{email}' is already registered.");
+        }
+
+        var role = await FindRoleAsync(UserRoles.Passenger);
+        var passenger = new ScriptUser
+        {
+            RoleId = role.RoleId,
+            FullName = dto.FullName.Trim(),
+            Username = email,
+            Email = email,
+            PhoneNumber = dto.Phone.Trim(),
+            AccountStatus = "Active",
+            CreatedAt = DateTime.UtcNow,
+            Role = role
+        };
+        passenger.PasswordHash = _passwordHasher.HashPassword(passenger, dto.Password);
+        _context.Users.Add(passenger);
+        await _context.SaveChangesAsync();
+        return SuccessResult(ToDto(passenger), StatusCodes.Status201Created, "Passenger registered successfully.");
+    }
+
+    public async Task<ServiceResult<AdminUserDto>> UpdatePassengerAsync(
+        string idOrCode,
+        UpdatePassengerRequest dto)
+    {
+        var passenger = await FindUserAsync(idOrCode, includeRole: true);
+        if (passenger is null)
+        {
+            return FailureResult<AdminUserDto>(StatusCodes.Status404NotFound, "Passenger not found.");
+        }
+        if (!passenger.Role.RoleName.Equals(UserRoles.Passenger, StringComparison.OrdinalIgnoreCase))
+        {
+            return FailureResult<AdminUserDto>(StatusCodes.Status403Forbidden, "Only passenger profiles can be updated here.");
+        }
+
+        var email = dto.Email.Trim();
+        if (await IsEmailTakenAsync(email, passenger.UserId))
+        {
+            return FailureResult<AdminUserDto>(StatusCodes.Status409Conflict, $"Email '{email}' is already registered.");
+        }
+
+        passenger.FullName = dto.FullName.Trim();
+        passenger.Email = email;
+        passenger.PhoneNumber = dto.Phone.Trim();
+        passenger.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+        return SuccessResult(ToDto(passenger), StatusCodes.Status200OK, "Passenger information updated.");
+    }
+
+    public async Task<ServiceResult<AdminUserDto>> GetPassengerAsync(string idOrCode)
+    {
+        var passenger = await FindUserAsync(idOrCode, asNoTracking: true, includeRole: true);
+        if (passenger is null || !passenger.Role.RoleName.Equals(UserRoles.Passenger, StringComparison.OrdinalIgnoreCase))
+        {
+            return FailureResult<AdminUserDto>(StatusCodes.Status404NotFound, "Passenger not found.");
+        }
+
+        return SuccessResult(ToDto(passenger), StatusCodes.Status200OK, "Passenger loaded.");
     }
 
     public async Task<ServiceResult<AdminUserDto>> ToggleStatusAsync(string idOrCode, string? currentAdminIdentifier)

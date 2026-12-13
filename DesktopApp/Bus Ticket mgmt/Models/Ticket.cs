@@ -29,6 +29,8 @@ namespace Bus_Ticket_mgmt.Models
         public string Status { get; set; } = "Valid"; // Valid, Boarded, Cancelled, Expired
         public DateTime? BoardedTime { get; set; }
         public string VerifiedBy { get; set; } = string.Empty; // Officer / Gate Agent
+        public string PaymentStatus { get; set; } = string.Empty;
+        public string IssuedByOfficer { get; set; } = string.Empty;
         public string SecurityVerificationCode { get; set; } = string.Empty; // e.g. VER-88219-TK
         public string LuggageAllowance { get; set; } = "25 kg (1 Piece Cargo + 1 Handbag)";
         public string Notes { get; set; } = string.Empty;

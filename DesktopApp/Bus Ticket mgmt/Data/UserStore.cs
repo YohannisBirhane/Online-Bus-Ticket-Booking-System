@@ -42,11 +42,31 @@ namespace Bus_Ticket_mgmt.Data
                 (string.IsNullOrEmpty(excludeUserId) ||
                  !user.UserId.Equals(excludeUserId, StringComparison.OrdinalIgnoreCase)));
 
-        public static void Add(User user) =>
-            throw new InvalidOperationException("Passenger accounts must be registered through the mobile app. Ticket Officers are created by an Administrator.");
+        public static void Add(User user)
+        {
+            var saved = ApiStoreRuntime.Wait(ApiStoreRuntime.Client.CreatePassengerAsync(new ApiCreatePassengerDto
+            {
+                FullName = user.FullName,
+                Email = user.Email,
+                Phone = user.Phone,
+                Password = user.Password
+            }));
+            if (saved == null) throw new InvalidOperationException("The API returned no registered passenger.");
+            Copy(saved, user);
+        }
 
-        public static bool Update(User user) =>
-            throw new InvalidOperationException("Passenger account changes are not available in the desktop application.");
+        public static bool Update(User user)
+        {
+            var saved = ApiStoreRuntime.Wait(ApiStoreRuntime.Client.UpdatePassengerAsync(user.UserId, new ApiUpdatePassengerDto
+            {
+                FullName = user.FullName,
+                Email = user.Email,
+                Phone = user.Phone
+            }));
+            if (saved == null) throw new InvalidOperationException("The API returned no updated passenger.");
+            Copy(saved, user);
+            return true;
+        }
 
         public static bool Delete(string id) =>
             throw new InvalidOperationException("User deletion must be performed through the authenticated Administrator API.");
@@ -68,5 +88,18 @@ namespace Bus_Ticket_mgmt.Data
             record.Role,
             record.Status,
             record.CreatedAt);
+
+        private static void Copy(ApiUserDto source, User target)
+        {
+            target.UserId = source.UserCode;
+            target.FullName = source.FullName;
+            target.Username = source.Username;
+            target.Email = source.Email;
+            target.Phone = source.Phone;
+            target.Address = source.Address;
+            target.Role = source.Role;
+            target.Status = source.Status;
+            target.CreatedDate = source.CreatedAt;
+        }
     }
 }

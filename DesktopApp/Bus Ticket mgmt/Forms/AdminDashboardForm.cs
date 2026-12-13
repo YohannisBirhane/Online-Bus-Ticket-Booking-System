@@ -2136,5 +2136,10 @@ namespace Bus_Ticket_mgmt.Forms
         {
 
         }
+
+        private void lblPortalTitle_Click(object sender, EventArgs e)
+        {
+
+        }
     }
 }

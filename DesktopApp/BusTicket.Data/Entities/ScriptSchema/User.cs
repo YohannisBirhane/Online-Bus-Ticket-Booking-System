@@ -72,6 +72,12 @@ public partial class User
     [InverseProperty("Users")]
     public virtual Role Role { get; set; } = null!;
 
+    [InverseProperty("IssuedByUser")]
+    public virtual ICollection<Ticket> IssuedTickets { get; set; } = new List<Ticket>();
+
+    [InverseProperty("RecordedByUser")]
+    public virtual ICollection<Payment> RecordedPayments { get; set; } = new List<Payment>();
+
     [InverseProperty("ScannedByNavigation")]
     public virtual ICollection<TicketScan> TicketScans { get; set; } = new List<TicketScan>();
 

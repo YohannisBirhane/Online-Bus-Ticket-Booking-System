@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -21,6 +21,10 @@ public partial class Role
     [Column("description")]
     [StringLength(250)]
     public string? Description { get; set; }
+
+    [Column("permissions")]
+    [StringLength(500)]
+    public string? Permissions { get; set; }
 
     [InverseProperty("Role")]
     public virtual ICollection<User> Users { get; set; } = new List<User>();

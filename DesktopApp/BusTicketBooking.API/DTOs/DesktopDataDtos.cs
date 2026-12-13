@@ -128,6 +128,8 @@ public sealed record TicketRecordDto
     public DateTime IssuedDate { get; init; }
     public DateTime? BoardedTime { get; init; }
     public string VerifiedBy { get; init; } = string.Empty;
+    public string PaymentStatus { get; init; } = string.Empty;
+    public string IssuedByOfficer { get; init; } = string.Empty;
     public string LuggageAllowance { get; init; } = string.Empty;
     public string Notes { get; init; } = string.Empty;
 }
@@ -162,3 +164,18 @@ public sealed record CustomerInquiryDto
 }
 
 public sealed record VerifyTicketRequest(string Identifier, string OfficerName);
+
+public sealed record OperationalPoliciesDto(
+    bool AllowTicketCancellation,
+    int CancellationNoticeHours,
+    decimal RefundFeePercent,
+    int SeatHoldMinutes,
+    int MaxSeatsPerBooking,
+    bool EnableCashPayments,
+    bool EnableTelebirr,
+    bool EnableCbeBirr,
+    bool EnableChapa,
+    bool EnableCardPayments,
+    string Currency,
+    bool AllowRefunds,
+    bool MaintenanceMode);

@@ -22,7 +22,9 @@ OnlineBusTicketSystem/
 * **Desktop Application (`DesktopApp/Bus Ticket mgmt`):** `Administrator`, `Ticket Officer`
 * **Mobile Application (`MobileApp`):** `Passenger`, `Driver`
 
-The desktop application reads and writes users, fleet, routes, trips, bookings, tickets, payments, and helpdesk inquiries through the authenticated API. The API uses the supplied SQL schema through `ScriptDbContext`; helpdesk inquiries use a separate `CustomerInquiries` extension migration because the supplied schema has no inquiry table. Login uses email because the schema has no username column. The API seeds role and bus-level lookup rows. An Administrator creates a Driver account first, assigns that driver to a bus, then creates routes and schedules trips.
+The desktop application reads and writes users, fleet, routes, trips, bookings, tickets, payments, and helpdesk inquiries through the authenticated API. The API uses the supplied SQL schema through `ScriptDbContext`; helpdesk inquiries use a separate `CustomerInquiries` extension migration because the supplied schema has no inquiry table. Desktop sign-in uses email. The API seeds role and bus-level lookup rows. An Administrator creates a Driver account first, assigns that driver to a bus, then creates routes and schedules trips.
+
+Ticket Officers can register passengers with an initial password, update passenger contact details, reserve seats, record payments against bookings, and issue tickets after full payment. Ticket and payment records are attributed to the authenticated user; officers can view, cancel, refund, and report only their own ticket/payment records, while administrators retain system-wide access.
 
 ---
 
@@ -76,7 +78,7 @@ SELECT N'20261212110914_ScriptSchemaConstraints', N'10.0.15'
 WHERE NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId = N'20261212110914_ScriptSchemaConstraints');
 ```
 
-Do not run the initial migration against tables that already exist. The current development database has been baselined, and the customer-inquiry extension migration has been applied.
+Do not run the initial migration against tables that already exist. The current development database has been baselined, and the customer-inquiry, driver-management, and ticket-officer-sales extension migrations have been applied.
 
 ---
 

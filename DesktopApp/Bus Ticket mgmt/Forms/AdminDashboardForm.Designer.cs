@@ -678,6 +678,7 @@ namespace Bus_Ticket_mgmt.Forms
             lblPortalTitle.Size = new Size(482, 30);
             lblPortalTitle.TabIndex = 1;
             lblPortalTitle.Text = "Bus Ticket Management  |  Administrator Portal";
+            lblPortalTitle.Click += lblPortalTitle_Click;
             // 
             // panelAdminProfile
             // 

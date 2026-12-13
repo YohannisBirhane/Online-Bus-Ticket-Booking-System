@@ -82,12 +82,14 @@ namespace Bus_Ticket_mgmt.Data
         }
 
         public static string GenerateNextId() =>
-            BusStore.GenerateCode(GetAll().Select(ticket => ticket.TicketId), "TK", 0);
+            "TK" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
 
         public static int GetTotalCount() => GetAll().Count;
         public static int GetValidCount() => GetAll().Count(ticket => ticket.Status == "Valid");
         public static int GetBoardedCount() => GetAll().Count(ticket => ticket.Status == "Boarded");
         public static int GetCancelledCount() => GetAll().Count(ticket => ticket.Status == "Cancelled");
+        public static int GetTodayIssuedCount() =>
+            GetAll().Count(ticket => ticket.IssuedDate.Date == DateTime.Today);
 
         private static Ticket Map(ApiTicketDto dto) => new()
         {
@@ -109,9 +111,13 @@ namespace Bus_Ticket_mgmt.Data
             FareAmount = dto.FareAmount,
             Status = dto.Status,
             SecurityVerificationCode = dto.SecurityVerificationCode,
-            IssuedDate = dto.IssuedDate,
-            BoardedTime = dto.BoardedTime,
+            IssuedDate = dto.IssuedDate.Kind == DateTimeKind.Utc ? dto.IssuedDate.ToLocalTime() : dto.IssuedDate,
+            BoardedTime = dto.BoardedTime.HasValue
+                ? (dto.BoardedTime.Value.Kind == DateTimeKind.Utc ? dto.BoardedTime.Value.ToLocalTime() : dto.BoardedTime.Value)
+                : null,
             VerifiedBy = dto.VerifiedBy,
+            PaymentStatus = dto.PaymentStatus,
+            IssuedByOfficer = dto.IssuedByOfficer,
             LuggageAllowance = dto.LuggageAllowance,
             Notes = dto.Notes
         };

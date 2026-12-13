@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BusTicket.Data.Entities.ScriptSchema;
 
 [Index("BookingId", "PaymentStatus", Name = "IX_Payments_Booking")]
+[Index("RecordedByUserId", "CreatedAt", Name = "IX_Payments_RecordedBy")]
 public partial class Payment
 {
     [Key]
@@ -47,7 +48,14 @@ public partial class Payment
     [Precision(0)]
     public DateTime CreatedAt { get; set; }
 
+    [Column("recorded_by_user_id")]
+    public Guid? RecordedByUserId { get; set; }
+
     [ForeignKey("BookingId")]
     [InverseProperty("Payments")]
     public virtual Booking Booking { get; set; } = null!;
+
+    [ForeignKey("RecordedByUserId")]
+    [InverseProperty("RecordedPayments")]
+    public virtual User? RecordedByUser { get; set; }
 }

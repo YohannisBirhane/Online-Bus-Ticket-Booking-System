@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using BusTicket.Data.Entities;
 using BusTicketBooking.API.DTOs;
 using BusTicketBooking.API.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -9,7 +10,9 @@ namespace BusTicketBooking.API.Controllers;
 [ApiController]
 [Route("api/desktop")]
 [Authorize(Roles = "Administrator,Ticket Officer")]
-public sealed class DesktopDataController(IDesktopDataService dataService) : ControllerBase
+public sealed class DesktopDataController(
+    IDesktopDataService dataService,
+    IUserService userService) : ControllerBase
 {
     [HttpGet("buses")]
     public async Task<ActionResult<IReadOnlyList<BusRecordDto>>> GetBuses(CancellationToken cancellationToken) =>
@@ -52,6 +55,41 @@ public sealed class DesktopDataController(IDesktopDataService dataService) : Con
     [HttpGet("trips")]
     public async Task<ActionResult<IReadOnlyList<TripRecordDto>>> GetTrips(CancellationToken cancellationToken) =>
         Ok(await dataService.GetTripsAsync(cancellationToken));
+
+    [HttpPost("passengers")]
+    public async Task<IActionResult> CreatePassenger(
+        CreatePassengerRequest request,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = await userService.CreatePassengerAsync(request);
+        return result.Success
+            ? CreatedAtAction(nameof(GetPassenger), new { id = result.Data!.Id }, result.Data)
+            : StatusCode(result.StatusCode, new { message = result.Message });
+    }
+
+    [HttpGet("passengers/{id}")]
+    public async Task<IActionResult> GetPassenger(string id, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = await userService.GetPassengerAsync(id);
+        return result.Success
+            ? Ok(result.Data)
+            : StatusCode(result.StatusCode, new { message = result.Message });
+    }
+
+    [HttpPut("passengers/{id}")]
+    public async Task<IActionResult> UpdatePassenger(
+        string id,
+        UpdatePassengerRequest request,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = await userService.UpdatePassengerAsync(id, request);
+        return result.Success
+            ? Ok(result.Data)
+            : StatusCode(result.StatusCode, new { message = result.Message });
+    }
 
     [HttpPost("trips")]
     [Authorize(Roles = "Administrator")]
@@ -100,20 +138,30 @@ public sealed class DesktopDataController(IDesktopDataService dataService) : Con
         ToResult(await dataService.CancelBookingAsync(code, cancellationToken));
 
     [HttpDelete("bookings/{code}")]
+    [Authorize(Roles = "Administrator")]
     public async Task<IActionResult> DeleteBooking(string code, CancellationToken cancellationToken) =>
         ToResult(await dataService.DeleteBookingAsync(code, cancellationToken));
 
     [HttpGet("tickets")]
-    public async Task<ActionResult<IReadOnlyList<TicketRecordDto>>> GetTickets(CancellationToken cancellationToken) =>
-        Ok(await dataService.GetTicketsAsync(cancellationToken));
+    public async Task<ActionResult<IReadOnlyList<TicketRecordDto>>> GetTickets(CancellationToken cancellationToken)
+    {
+        if (!TryGetOfficerScope(out var officerUserId)) return Unauthorized();
+        return Ok(await dataService.GetTicketsAsync(officerUserId, cancellationToken));
+    }
 
     [HttpPost("tickets")]
-    public async Task<IActionResult> CreateTicket(TicketRecordDto dto, CancellationToken cancellationToken) =>
-        ToResult(await dataService.CreateTicketAsync(dto, cancellationToken));
+    public async Task<IActionResult> CreateTicket(TicketRecordDto dto, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var userId)) return Unauthorized();
+        return ToResult(await dataService.CreateTicketAsync(dto, userId, cancellationToken));
+    }
 
     [HttpPut("tickets/{code}")]
-    public async Task<IActionResult> UpdateTicket(string code, TicketRecordDto dto, CancellationToken cancellationToken) =>
-        ToResult(await dataService.UpdateTicketAsync(code, dto, cancellationToken));
+    public async Task<IActionResult> UpdateTicket(string code, TicketRecordDto dto, CancellationToken cancellationToken)
+    {
+        if (!TryGetOfficerScope(out var officerUserId)) return Unauthorized();
+        return ToResult(await dataService.UpdateTicketAsync(code, dto, officerUserId, cancellationToken));
+    }
 
     [HttpPost("tickets/verify")]
     public async Task<IActionResult> VerifyTicket(VerifyTicketRequest request, CancellationToken cancellationToken) =>
@@ -123,31 +171,48 @@ public sealed class DesktopDataController(IDesktopDataService dataService) : Con
             cancellationToken));
 
     [HttpPatch("tickets/{code}/cancel")]
-    public async Task<IActionResult> CancelTicket(string code, CancellationToken cancellationToken) =>
-        ToResult(await dataService.CancelTicketAsync(code, cancellationToken));
+    public async Task<IActionResult> CancelTicket(string code, CancellationToken cancellationToken)
+    {
+        if (!TryGetOfficerScope(out var officerUserId)) return Unauthorized();
+        return ToResult(await dataService.CancelTicketAsync(code, officerUserId, cancellationToken));
+    }
 
     [HttpDelete("tickets/{code}")]
+    [Authorize(Roles = "Administrator")]
     public async Task<IActionResult> DeleteTicket(string code, CancellationToken cancellationToken) =>
         ToResult(await dataService.DeleteTicketAsync(code, cancellationToken));
 
     [HttpGet("payments")]
-    public async Task<ActionResult<IReadOnlyList<PaymentRecordDto>>> GetPayments(CancellationToken cancellationToken) =>
-        Ok(await dataService.GetPaymentsAsync(cancellationToken));
+    public async Task<ActionResult<IReadOnlyList<PaymentRecordDto>>> GetPayments(CancellationToken cancellationToken)
+    {
+        if (!TryGetOfficerScope(out var officerUserId)) return Unauthorized();
+        return Ok(await dataService.GetPaymentsAsync(officerUserId, cancellationToken));
+    }
 
     [HttpPost("payments")]
-    public async Task<IActionResult> CreatePayment(PaymentRecordDto dto, CancellationToken cancellationToken) =>
-        ToResult(await dataService.CreatePaymentAsync(dto, cancellationToken));
+    public async Task<IActionResult> CreatePayment(PaymentRecordDto dto, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var userId)) return Unauthorized();
+        return ToResult(await dataService.CreatePaymentAsync(dto, userId, cancellationToken));
+    }
 
     [HttpPatch("payments/{receiptNumber}/refund")]
     public async Task<IActionResult> RefundPayment(
         string receiptNumber,
         [FromBody] string notes,
-        CancellationToken cancellationToken) =>
-        ToResult(await dataService.RefundPaymentAsync(receiptNumber, notes, cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetOfficerScope(out var officerUserId)) return Unauthorized();
+        return ToResult(await dataService.RefundPaymentAsync(receiptNumber, notes, officerUserId, cancellationToken));
+    }
 
     [HttpGet("inquiries")]
     public async Task<ActionResult<IReadOnlyList<CustomerInquiryDto>>> GetInquiries(CancellationToken cancellationToken) =>
         Ok(await dataService.GetInquiriesAsync(cancellationToken));
+
+    [HttpGet("policies")]
+    public async Task<ActionResult<OperationalPoliciesDto>> GetPolicies(CancellationToken cancellationToken) =>
+        Ok(await dataService.GetOperationalPoliciesAsync(cancellationToken));
 
     [HttpPost("inquiries")]
     public async Task<IActionResult> CreateInquiry(CustomerInquiryDto dto, CancellationToken cancellationToken) =>
@@ -173,5 +238,26 @@ public sealed class DesktopDataController(IDesktopDataService dataService) : Con
             StatusCodes.Status201Created => StatusCode(StatusCodes.Status201Created, result.Data),
             _ => Ok(result.Data)
         };
+    }
+
+    private bool TryGetOfficerScope(out Guid? officerUserId)
+    {
+        officerUserId = null;
+        if (!User.IsInRole(UserRoles.TicketOfficer)) return true;
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)) return false;
+        officerUserId = id;
+        return true;
+    }
+
+    private bool TryGetCurrentUserId(out Guid? userId)
+    {
+        if (Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
+        {
+            userId = id;
+            return true;
+        }
+
+        userId = null;
+        return false;
     }
 }

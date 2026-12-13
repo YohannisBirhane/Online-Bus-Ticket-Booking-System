@@ -109,6 +109,14 @@ namespace Bus_Ticket_mgmt.Services
             return await response.Content.ReadFromJsonAsync<ApiUserDto>().ConfigureAwait(false);
         }
 
+        public Task<ApiUserDto?> CreatePassengerAsync(ApiCreatePassengerDto request) =>
+            PostAsync<ApiCreatePassengerDto, ApiUserDto>("api/desktop/passengers", request);
+
+        public Task<ApiUserDto?> UpdatePassengerAsync(string id, ApiUpdatePassengerDto request) =>
+            PutAsync<ApiUpdatePassengerDto, ApiUserDto>(
+                $"api/desktop/passengers/{Encode(id)}",
+                request);
+
         public async Task ToggleUserStatusAsync(string id)
         {
             var response = await _httpClient.PatchAsync($"api/Users/{Uri.EscapeDataString(id)}/toggle-status", null).ConfigureAwait(false);
@@ -221,6 +229,30 @@ namespace Bus_Ticket_mgmt.Services
         public Task<ApiInquiryDto?> CreateInquiryAsync(ApiInquiryDto dto) => PostAsync<ApiInquiryDto, ApiInquiryDto>("api/desktop/inquiries", dto);
         public Task<ApiInquiryDto?> ResolveInquiryAsync(string code, string resolution) =>
             PatchAsync<string, ApiInquiryDto>($"api/desktop/inquiries/{Encode(code)}/resolve", resolution);
+
+        public Task<ApiSystemSettingsBundleDto?> GetSystemSettingsAsync() =>
+            GetAsync<ApiSystemSettingsBundleDto>("api/settings");
+
+        public Task<ApiSystemSettingsDto?> UpdateSystemSettingsAsync(ApiSystemSettingsDto dto) =>
+            PutAsync<ApiSystemSettingsDto, ApiSystemSettingsDto>("api/settings", dto);
+
+        public Task<ApiRolePermissionDto?> UpdateRolePermissionsAsync(short roleId, ApiUpdateRolePermissionDto dto) =>
+            PutAsync<ApiUpdateRolePermissionDto, ApiRolePermissionDto>($"api/settings/roles/{roleId}", dto);
+
+        public Task<ApiSystemSettingsBundleDto?> ResetSystemSettingsAsync() =>
+            PostAsync<object, ApiSystemSettingsBundleDto>("api/settings/reset", new { });
+
+        public Task<ApiProfileDetailsDto?> GetMyProfileDetailsAsync() =>
+            GetAsync<ApiProfileDetailsDto>("api/Users/me");
+
+        public Task<ApiProfileDetailsDto?> UpdateMyProfileAsync(ApiUpdateProfileDto dto) =>
+            PutAsync<ApiUpdateProfileDto, ApiProfileDetailsDto>("api/Users/me", dto);
+
+        public Task<object?> ChangeMyPasswordAsync(ApiChangePasswordDto dto) =>
+            PostAsync<ApiChangePasswordDto, object>("api/Users/change-password", dto);
+
+        public Task<ApiOperationalPoliciesDto?> GetOperationalPoliciesAsync() =>
+            GetAsync<ApiOperationalPoliciesDto>("api/desktop/policies");
 
         public Task<T?> GetAsync<T>(string path) => SendAsync<T>(_httpClient.GetAsync(path));
 
@@ -350,6 +382,21 @@ namespace Bus_Ticket_mgmt.Services
         public string Status { get; set; } = "Active";
         public string? NewPassword { get; set; }
         public string? ConfirmNewPassword { get; set; }
+    }
+
+    public class ApiCreatePassengerDto
+    {
+        public string FullName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Phone { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+    }
+
+    public class ApiUpdatePassengerDto
+    {
+        public string FullName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Phone { get; set; } = string.Empty;
     }
 
     public class ApiResetPasswordDto

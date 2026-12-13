@@ -39,6 +39,19 @@ namespace Bus_Ticket_mgmt.Data
         }
     }
 
+    public sealed record PaymentSummary(
+        decimal TotalRevenueCollected,
+        decimal CashRevenue,
+        decimal DigitalRevenue,
+        decimal RefundedTotal,
+        int TotalCount,
+        int PaidCount,
+        int PendingCount,
+        int FailedCount,
+        int RefundedCount,
+        int CashCount,
+        int DigitalCount);
+
     public static class PaymentStore
     {
         public static List<PaymentRecord> GetAll() =>
@@ -64,31 +77,129 @@ namespace Bus_Ticket_mgmt.Data
         }
 
         public static string GenerateNextReceiptNo() =>
-            BusStore.GenerateCode(GetAll().Select(record => record.ReceiptNumber), "REC-", 0);
+            "REC-" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+
+        public static bool IsPaidStatus(string? status) =>
+            NormalizeStatus(status).Equals("Paid", StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsPendingStatus(string? status) =>
+            NormalizeStatus(status).Equals("Pending", StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsFailedStatus(string? status) =>
+            NormalizeStatus(status).Equals("Failed", StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsRefundedStatus(string? status) =>
+            NormalizeStatus(status).Equals("Refunded", StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsDigitalMethod(string? method) =>
+            !string.IsNullOrWhiteSpace(method) &&
+            !method.Trim().Equals("Cash", StringComparison.OrdinalIgnoreCase);
+
+        public static string GetMethodCategory(string? method) =>
+            IsDigitalMethod(method) ? "Digital" : "Cash";
+
+        public static string NormalizeStatus(string? status)
+        {
+            if (string.IsNullOrWhiteSpace(status)) return "Pending";
+            return status.Trim().ToLowerInvariant() switch
+            {
+                "successful" or "paid" => "Paid",
+                "initiated" or "pending" => "Pending",
+                "failed" => "Failed",
+                "refunded" => "Refunded",
+                "cancelled" => "Cancelled",
+                _ => status.Trim()
+            };
+        }
+
+        /// <summary>
+        /// Summarizes revenue from successful (Paid) payments only; refunded records carry status
+        /// "Refunded" and are tracked separately so revenue is neither inflated nor double-subtracted.
+        /// </summary>
+        public static PaymentSummary Summarize(IEnumerable<PaymentRecord> records)
+        {
+            decimal totalRevenue = 0m;
+            decimal cashRevenue = 0m;
+            decimal digitalRevenue = 0m;
+            decimal refundedTotal = 0m;
+            int totalCount = 0;
+            int paidCount = 0;
+            int pendingCount = 0;
+            int failedCount = 0;
+            int refundedCount = 0;
+            int cashCount = 0;
+            int digitalCount = 0;
+
+            foreach (var record in records)
+            {
+                totalCount++;
+                bool isDigital = IsDigitalMethod(record.PaymentMethod);
+                if (isDigital) digitalCount++;
+                else cashCount++;
+
+                if (IsPaidStatus(record.PaymentStatus))
+                {
+                    paidCount++;
+                    totalRevenue += record.Amount;
+                    if (isDigital) digitalRevenue += record.Amount;
+                    else cashRevenue += record.Amount;
+                }
+                else if (IsPendingStatus(record.PaymentStatus))
+                {
+                    pendingCount++;
+                }
+                else if (IsFailedStatus(record.PaymentStatus))
+                {
+                    failedCount++;
+                }
+                else if (IsRefundedStatus(record.PaymentStatus))
+                {
+                    refundedCount++;
+                    refundedTotal += record.Amount;
+                }
+            }
+
+            return new PaymentSummary(
+                totalRevenue,
+                cashRevenue,
+                digitalRevenue,
+                refundedTotal,
+                totalCount,
+                paidCount,
+                pendingCount,
+                failedCount,
+                refundedCount,
+                cashCount,
+                digitalCount);
+        }
 
         public static decimal GetTotalCollectionsToday() =>
-            GetAll().Where(IsToday).Where(record => record.PaymentStatus == "Paid").Sum(record => record.Amount);
+            GetAll().Where(IsToday).Where(record => IsPaidStatus(record.PaymentStatus)).Sum(record => record.Amount);
 
         public static decimal GetCashTotalToday() =>
             GetAll().Where(IsToday).Where(record =>
-                record.PaymentStatus == "Paid" &&
-                record.PaymentMethod.Equals("Cash", StringComparison.OrdinalIgnoreCase)).Sum(record => record.Amount);
+                IsPaidStatus(record.PaymentStatus) &&
+                !IsDigitalMethod(record.PaymentMethod)).Sum(record => record.Amount);
 
         public static decimal GetDigitalTotalToday() =>
             GetAll().Where(IsToday).Where(record =>
-                record.PaymentStatus == "Paid" &&
-                !record.PaymentMethod.Equals("Cash", StringComparison.OrdinalIgnoreCase)).Sum(record => record.Amount);
+                IsPaidStatus(record.PaymentStatus) &&
+                IsDigitalMethod(record.PaymentMethod)).Sum(record => record.Amount);
 
         public static decimal GetRefundsTotalToday() =>
-            GetAll().Where(IsToday).Where(record => record.PaymentStatus == "Refunded").Sum(record => record.Amount);
+            GetAll().Where(IsToday).Where(record => IsRefundedStatus(record.PaymentStatus)).Sum(record => record.Amount);
 
         private static bool IsToday(PaymentRecord record) =>
             record.TransactionDate.Date == DateTime.Today;
 
         private static PaymentRecord Map(ApiPaymentDto dto) => new(
             dto.ReceiptNumber, dto.BookingCode, dto.TicketCode, dto.PassengerName,
-            dto.RouteName, dto.Amount, dto.PaymentMethod, dto.PaymentStatus,
-            dto.TransactionDate, dto.CashierName, dto.Notes);
+            dto.RouteName, dto.Amount, dto.PaymentMethod,
+            NormalizeStatus(dto.PaymentStatus),
+            dto.TransactionDate.Kind == DateTimeKind.Utc
+                ? dto.TransactionDate.ToLocalTime()
+                : dto.TransactionDate,
+            dto.CashierName, dto.Notes);
 
         private static ApiPaymentDto ToDto(PaymentRecord record) => new()
         {

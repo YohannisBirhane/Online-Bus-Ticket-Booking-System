@@ -610,6 +610,10 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         .HasDefaultValue("Pending")
                         .HasColumnName("payment_status");
 
+                    b.Property<Guid?>("RecordedByUserId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("recorded_by_user_id");
+
                     b.Property<string>("TransactionReference")
                         .HasMaxLength(100)
                         .IsUnicode(false)
@@ -619,6 +623,8 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                     b.HasKey("PaymentId");
 
                     b.HasIndex(new[] { "BookingId", "PaymentStatus" }, "IX_Payments_Booking");
+
+                    b.HasIndex(new[] { "RecordedByUserId", "CreatedAt" }, "IX_Payments_RecordedBy");
 
                     b.HasIndex(new[] { "TransactionReference" }, "UX_Payments_TransactionReference")
                         .IsUnique()
@@ -645,6 +651,11 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)")
                         .HasColumnName("description");
+
+                    b.Property<string>("Permissions")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("permissions");
 
                     b.Property<string>("RoleName")
                         .IsRequired()
@@ -719,6 +730,162 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         });
                 });
 
+            modelBuilder.Entity("BusTicket.Data.Entities.ScriptSchema.SystemSetting", b =>
+                {
+                    b.Property<int>("SettingId")
+                        .HasColumnType("int")
+                        .HasColumnName("setting_id");
+
+                    b.Property<bool>("AllowRefunds")
+                        .HasColumnType("bit")
+                        .HasColumnName("allow_refunds");
+
+                    b.Property<bool>("AllowTicketCancellation")
+                        .HasColumnType("bit")
+                        .HasColumnName("allow_ticket_cancellation");
+
+                    b.Property<bool>("AutoArchiveCompletedTrips")
+                        .HasColumnType("bit")
+                        .HasColumnName("auto_archive_completed_trips");
+
+                    b.Property<int>("CancellationNoticeHours")
+                        .HasColumnType("int")
+                        .HasColumnName("cancellation_notice_hours");
+
+                    b.Property<string>("ContactAddress")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)")
+                        .HasColumnName("contact_address");
+
+                    b.Property<string>("ContactEmail")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(254)")
+                        .HasColumnName("contact_email");
+
+                    b.Property<string>("ContactPhone")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("contact_phone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .HasColumnName("currency");
+
+                    b.Property<string>("DateFormat")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("date_format");
+
+                    b.Property<int>("DefaultPageSize")
+                        .HasColumnType("int")
+                        .HasColumnName("default_page_size");
+
+                    b.Property<bool>("EnableBookingNotifications")
+                        .HasColumnType("bit")
+                        .HasColumnName("enable_booking_notifications");
+
+                    b.Property<bool>("EnableCardPayments")
+                        .HasColumnType("bit")
+                        .HasColumnName("enable_card_payments");
+
+                    b.Property<bool>("EnableCashPayments")
+                        .HasColumnType("bit")
+                        .HasColumnName("enable_cash_payments");
+
+                    b.Property<bool>("EnableCbeBirr")
+                        .HasColumnType("bit")
+                        .HasColumnName("enable_cbe_birr");
+
+                    b.Property<bool>("EnableChapa")
+                        .HasColumnType("bit")
+                        .HasColumnName("enable_chapa");
+
+                    b.Property<bool>("EnableDriverAssignmentAlerts")
+                        .HasColumnType("bit")
+                        .HasColumnName("enable_driver_assignment_alerts");
+
+                    b.Property<bool>("EnablePaymentNotifications")
+                        .HasColumnType("bit")
+                        .HasColumnName("enable_payment_notifications");
+
+                    b.Property<bool>("EnableTelebirr")
+                        .HasColumnType("bit")
+                        .HasColumnName("enable_telebirr");
+
+                    b.Property<bool>("EnableTripDelayAlerts")
+                        .HasColumnType("bit")
+                        .HasColumnName("enable_trip_delay_alerts");
+
+                    b.Property<bool>("MaintenanceMode")
+                        .HasColumnType("bit")
+                        .HasColumnName("maintenance_mode");
+
+                    b.Property<int>("MaxSeatsPerBooking")
+                        .HasColumnType("int")
+                        .HasColumnName("max_seats_per_booking");
+
+                    b.Property<int>("PaymentTimeoutMinutes")
+                        .HasColumnType("int")
+                        .HasColumnName("payment_timeout_minutes");
+
+                    b.Property<decimal>("RefundFeePercent")
+                        .HasColumnType("decimal(5, 2)")
+                        .HasColumnName("refund_fee_percent");
+
+                    b.Property<int>("SeatHoldMinutes")
+                        .HasColumnType("int")
+                        .HasColumnName("seat_hold_minutes");
+
+                    b.Property<string>("SystemLogoPath")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("system_logo_path");
+
+                    b.Property<string>("SystemName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("system_name");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("(sysutcdatetime())");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.HasKey("SettingId");
+
+                    b.ToTable("SystemSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SystemSettings_CancelHours", "[cancellation_notice_hours] BETWEEN 0 AND 72");
+
+                            t.HasCheckConstraint("CK_SystemSettings_Hold", "[seat_hold_minutes] BETWEEN 5 AND 60");
+
+                            t.HasCheckConstraint("CK_SystemSettings_MaxSeats", "[max_seats_per_booking] BETWEEN 1 AND 10");
+
+                            t.HasCheckConstraint("CK_SystemSettings_PageSize", "[default_page_size] BETWEEN 10 AND 100");
+
+                            t.HasCheckConstraint("CK_SystemSettings_PayTimeout", "[payment_timeout_minutes] BETWEEN 5 AND 60");
+
+                            t.HasCheckConstraint("CK_SystemSettings_RefundFee", "[refund_fee_percent] >= 0 AND [refund_fee_percent] <= 50");
+                        });
+                });
+
             modelBuilder.Entity("BusTicket.Data.Entities.ScriptSchema.Ticket", b =>
                 {
                     b.Property<long>("TicketId")
@@ -738,6 +905,10 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         .HasColumnType("datetime2(0)")
                         .HasColumnName("issued_at")
                         .HasDefaultValueSql("(sysutcdatetime())");
+
+                    b.Property<Guid?>("IssuedByUserId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("issued_by_user_id");
 
                     b.Property<Guid>("QrCodeToken")
                         .ValueGeneratedOnAdd()
@@ -767,6 +938,8 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         .HasColumnName("used_at");
 
                     b.HasKey("TicketId");
+
+                    b.HasIndex(new[] { "IssuedByUserId", "IssuedAt" }, "IX_Tickets_IssuedBy");
 
                     b.HasIndex(new[] { "BookingSeatId" }, "UQ_Tickets_BookingSeat")
                         .IsUnique();
@@ -1192,7 +1365,15 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         .IsRequired()
                         .HasConstraintName("FK_Payments_Bookings");
 
+                    b.HasOne("BusTicket.Data.Entities.ScriptSchema.User", "RecordedByUser")
+                        .WithMany("RecordedPayments")
+                        .HasForeignKey("RecordedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_Payments_RecordedByUsers");
+
                     b.Navigation("Booking");
+
+                    b.Navigation("RecordedByUser");
                 });
 
             modelBuilder.Entity("BusTicket.Data.Entities.ScriptSchema.Ticket", b =>
@@ -1203,7 +1384,15 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         .IsRequired()
                         .HasConstraintName("FK_Tickets_BookingSeats");
 
+                    b.HasOne("BusTicket.Data.Entities.ScriptSchema.User", "IssuedByUser")
+                        .WithMany("IssuedTickets")
+                        .HasForeignKey("IssuedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_Tickets_IssuedByUsers");
+
                     b.Navigation("BookingSeat");
+
+                    b.Navigation("IssuedByUser");
                 });
 
             modelBuilder.Entity("BusTicket.Data.Entities.ScriptSchema.TicketScan", b =>
@@ -1370,7 +1559,11 @@ namespace BusTicket.Data.Migrations.ScriptSchema
 
                     b.Navigation("Feedbacks");
 
+                    b.Navigation("IssuedTickets");
+
                     b.Navigation("Notifications");
+
+                    b.Navigation("RecordedPayments");
 
                     b.Navigation("TicketScans");
 

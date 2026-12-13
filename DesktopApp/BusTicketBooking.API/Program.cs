@@ -24,6 +24,7 @@ builder.Services.AddDbContext<ScriptDbContext>(options =>
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IDriverManagementService, DriverManagementService>();
 builder.Services.AddScoped<IDesktopDataService, DesktopDataService>();
+builder.Services.AddScoped<ISystemSettingsService, SystemSettingsService>();
 builder.Services.AddScoped<DatabaseInitializer>();
 builder.Services.AddScoped<IPasswordHasher<ScriptUser>, PasswordHasher<ScriptUser>>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();

@@ -49,6 +49,34 @@ public class UsersController(IUserService userService) : ControllerBase
         return result.Success ? Ok(result.Data) : StatusCode(result.StatusCode, new { message = result.Message });
     }
 
+    [HttpGet("me")]
+    [Authorize]
+    public async Task<IActionResult> GetProfileDetails()
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized();
+        }
+
+        var result = await userService.GetProfileDetailsAsync(userId);
+        return result.Success ? Ok(result.Data) : StatusCode(result.StatusCode, new { message = result.Message });
+    }
+
+    [HttpPut("me")]
+    [Authorize]
+    public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileDto dto)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized();
+        }
+
+        var result = await userService.UpdateProfileAsync(userId, dto);
+        return result.Success ? Ok(result.Data) : StatusCode(result.StatusCode, new { message = result.Message });
+    }
+
     [HttpPost("change-password")]
     [Authorize]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordDto dto)

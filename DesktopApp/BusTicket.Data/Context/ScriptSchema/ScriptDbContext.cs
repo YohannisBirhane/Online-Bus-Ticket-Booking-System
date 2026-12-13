@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using BusTicket.Data.Entities.ScriptSchema;
 using Microsoft.EntityFrameworkCore;
@@ -35,6 +35,8 @@ public partial class ScriptDbContext : DbContext
     public virtual DbSet<Role> Roles { get; set; }
 
     public virtual DbSet<Route> Routes { get; set; }
+
+    public virtual DbSet<SystemSetting> SystemSettings { get; set; }
 
     public virtual DbSet<Ticket> Tickets { get; set; }
 
@@ -216,6 +218,10 @@ public partial class ScriptDbContext : DbContext
             entity.HasOne(d => d.Booking).WithMany(p => p.Payments)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Payments_Bookings");
+
+            entity.HasOne(d => d.RecordedByUser).WithMany(p => p.RecordedPayments)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("FK_Payments_RecordedByUsers");
         });
 
         modelBuilder.Entity<Route>(entity =>
@@ -231,6 +237,21 @@ public partial class ScriptDbContext : DbContext
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(sysutcdatetime())");
         });
 
+        modelBuilder.Entity<SystemSetting>(entity =>
+        {
+            entity.ToTable("SystemSettings", table =>
+            {
+                table.HasCheckConstraint("CK_SystemSettings_Hold", "[seat_hold_minutes] BETWEEN 5 AND 60");
+                table.HasCheckConstraint("CK_SystemSettings_MaxSeats", "[max_seats_per_booking] BETWEEN 1 AND 10");
+                table.HasCheckConstraint("CK_SystemSettings_CancelHours", "[cancellation_notice_hours] BETWEEN 0 AND 72");
+                table.HasCheckConstraint("CK_SystemSettings_RefundFee", "[refund_fee_percent] >= 0 AND [refund_fee_percent] <= 50");
+                table.HasCheckConstraint("CK_SystemSettings_PayTimeout", "[payment_timeout_minutes] BETWEEN 5 AND 60");
+                table.HasCheckConstraint("CK_SystemSettings_PageSize", "[default_page_size] BETWEEN 10 AND 100");
+            });
+            entity.Property(e => e.SettingId).ValueGeneratedNever();
+            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("(sysutcdatetime())");
+        });
+
         modelBuilder.Entity<Ticket>(entity =>
         {
             entity.ToTable("Tickets", table =>
@@ -244,6 +265,10 @@ public partial class ScriptDbContext : DbContext
             entity.HasOne(d => d.BookingSeat).WithOne(p => p.Ticket)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Tickets_BookingSeats");
+
+            entity.HasOne(d => d.IssuedByUser).WithMany(p => p.IssuedTickets)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("FK_Tickets_IssuedByUsers");
         });
 
         modelBuilder.Entity<TicketScan>(entity =>

@@ -30,18 +30,19 @@ public interface IDesktopDataService
     Task<ServiceResult<BookingRecordDto>> UpdateBookingAsync(string code, BookingRecordDto dto, CancellationToken cancellationToken);
     Task<ServiceResult<BookingRecordDto>> CancelBookingAsync(string code, CancellationToken cancellationToken);
     Task<ServiceResult<object?>> DeleteBookingAsync(string code, CancellationToken cancellationToken);
-    Task<IReadOnlyList<TicketRecordDto>> GetTicketsAsync(CancellationToken cancellationToken);
-    Task<ServiceResult<TicketRecordDto>> CreateTicketAsync(TicketRecordDto dto, CancellationToken cancellationToken);
-    Task<ServiceResult<TicketRecordDto>> UpdateTicketAsync(string code, TicketRecordDto dto, CancellationToken cancellationToken);
+    Task<IReadOnlyList<TicketRecordDto>> GetTicketsAsync(Guid? issuedByUserId, CancellationToken cancellationToken);
+    Task<ServiceResult<TicketRecordDto>> CreateTicketAsync(TicketRecordDto dto, Guid? issuedByUserId, CancellationToken cancellationToken);
+    Task<ServiceResult<TicketRecordDto>> UpdateTicketAsync(string code, TicketRecordDto dto, Guid? officerUserId, CancellationToken cancellationToken);
     Task<ServiceResult<TicketRecordDto>> VerifyTicketAsync(VerifyTicketRequest request, string? scannedBy, CancellationToken cancellationToken);
-    Task<ServiceResult<TicketRecordDto>> CancelTicketAsync(string code, CancellationToken cancellationToken);
+    Task<ServiceResult<TicketRecordDto>> CancelTicketAsync(string code, Guid? officerUserId, CancellationToken cancellationToken);
     Task<ServiceResult<object?>> DeleteTicketAsync(string code, CancellationToken cancellationToken);
-    Task<IReadOnlyList<PaymentRecordDto>> GetPaymentsAsync(CancellationToken cancellationToken);
-    Task<ServiceResult<PaymentRecordDto>> CreatePaymentAsync(PaymentRecordDto dto, CancellationToken cancellationToken);
-    Task<ServiceResult<PaymentRecordDto>> RefundPaymentAsync(string receiptNumber, string notes, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PaymentRecordDto>> GetPaymentsAsync(Guid? recordedByUserId, CancellationToken cancellationToken);
+    Task<ServiceResult<PaymentRecordDto>> CreatePaymentAsync(PaymentRecordDto dto, Guid? recordedByUserId, CancellationToken cancellationToken);
+    Task<ServiceResult<PaymentRecordDto>> RefundPaymentAsync(string receiptNumber, string notes, Guid? officerUserId, CancellationToken cancellationToken);
     Task<IReadOnlyList<CustomerInquiryDto>> GetInquiriesAsync(CancellationToken cancellationToken);
     Task<ServiceResult<CustomerInquiryDto>> CreateInquiryAsync(CustomerInquiryDto dto, CancellationToken cancellationToken);
     Task<ServiceResult<CustomerInquiryDto>> ResolveInquiryAsync(string code, string resolution, CancellationToken cancellationToken);
+    Task<OperationalPoliciesDto> GetOperationalPoliciesAsync(CancellationToken cancellationToken);
 }
 
 public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataService
@@ -370,14 +371,24 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
     {
         if (!TryNormalizeBookingStatus(dto.BookingStatus, out var requestedBookingStatus))
             return Failure<BookingRecordDto>(StatusCodes.Status400BadRequest, "Booking status is not supported by the database schema.");
+        if (requestedBookingStatus != "Pending" ||
+            dto.PaymentStatus.Equals("Paid", StringComparison.OrdinalIgnoreCase) ||
+            dto.AmountPaid > 0)
+            return Failure<BookingRecordDto>(StatusCodes.Status400BadRequest, "Create the booking as pending, then record its payment separately.");
         if (dto.FarePerSeat <= 0)
             return Failure<BookingRecordDto>(StatusCodes.Status400BadRequest, "Fare per seat must be greater than zero.");
+        var settings = await context.SystemSettings.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.SettingId == SystemSettingsService.PrimarySettingId, cancellationToken);
+        if (settings is { MaintenanceMode: true })
+            return Failure<BookingRecordDto>(StatusCodes.Status409Conflict, "New bookings are paused while maintenance mode is active.");
         var trip = await ResolveTripAsync(dto.RouteCode, dto.TravelDate, dto.DepartureTime, dto.BusPlateNumber, cancellationToken);
         if (trip is null) return Failure<BookingRecordDto>(StatusCodes.Status400BadRequest, "The selected trip does not exist.");
         var passenger = await context.Users.FirstOrDefaultAsync(user => user.Email == dto.PassengerEmail.Trim(), cancellationToken);
         if (passenger is null) return Failure<BookingRecordDto>(StatusCodes.Status400BadRequest, "Register the passenger by email before creating a booking.");
         var seatNumbers = dto.Seats.Distinct().ToArray();
         if (seatNumbers.Length == 0) return Failure<BookingRecordDto>(StatusCodes.Status400BadRequest, "Select at least one seat.");
+        if (settings is not null && seatNumbers.Length > settings.MaxSeatsPerBooking)
+            return Failure<BookingRecordDto>(StatusCodes.Status400BadRequest, $"A single booking cannot exceed {settings.MaxSeatsPerBooking} seat(s).");
         var seatStrings = seatNumbers.Select(number => number.ToString(CultureInfo.InvariantCulture)).ToArray();
         var tripSeats = await context.TripSeats.Include(seat => seat.BookingSeat).Where(seat =>
             seat.TripId == trip.TripId && seatStrings.Contains(seat.SeatNumber))
@@ -386,40 +397,23 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
             return Failure<BookingRecordDto>(StatusCodes.Status409Conflict, "One or more selected seats are no longer available.");
 
         var totalAmount = dto.FarePerSeat * seatNumbers.Length;
-        var isPaid = dto.PaymentStatus.Equals("Paid", StringComparison.OrdinalIgnoreCase);
-        if (isPaid && dto.AmountPaid < totalAmount)
-            return Failure<BookingRecordDto>(StatusCodes.Status400BadRequest, "A booking cannot be marked paid until its full amount is recorded.");
-        var confirmed = isPaid || requestedBookingStatus == "Confirmed";
         var booking = new Booking
         {
             BookingReference = string.IsNullOrWhiteSpace(dto.BookingCode) ? CreateReference("BK") : dto.BookingCode.Trim(),
             PassengerId = passenger.UserId,
             TripId = trip.TripId,
-            BookingStatus = confirmed ? "Confirmed" : "Pending",
+            BookingStatus = "Pending",
             TotalAmount = totalAmount,
             BookedAt = DateTime.UtcNow
         };
         foreach (var tripSeat in tripSeats)
         {
-            tripSeat.SeatStatus = confirmed ? "Booked" : "Held";
+            tripSeat.SeatStatus = "Held";
             booking.BookingSeats.Add(new BookingSeat
             {
                 TripSeat = tripSeat,
                 SeatPrice = dto.FarePerSeat,
-                BookingSeatStatus = confirmed ? "Confirmed" : "Reserved",
-                CreatedAt = DateTime.UtcNow
-            });
-        }
-        if (isPaid)
-        {
-            booking.Payments.Add(new Payment
-            {
-                PaymentProvider = "Cash",
-                TransactionReference = CreateReference("REC"),
-                Amount = Math.Min(dto.AmountPaid, booking.TotalAmount),
-                Currency = "ETB",
-                PaymentStatus = "Successful",
-                PaidAt = DateTime.UtcNow,
+                BookingSeatStatus = "Reserved",
                 CreatedAt = DateTime.UtcNow
             });
         }
@@ -439,6 +433,10 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
         if (booking is null) return Failure<BookingRecordDto>(StatusCodes.Status404NotFound, "Booking not found.");
         if (booking.Payments.Count != 0)
             return Failure<BookingRecordDto>(StatusCodes.Status409Conflict, "A booking with payments cannot be edited.");
+        if (requestedBookingStatus != "Pending" ||
+            dto.PaymentStatus.Equals("Paid", StringComparison.OrdinalIgnoreCase) ||
+            dto.AmountPaid > 0)
+            return Failure<BookingRecordDto>(StatusCodes.Status409Conflict, "A booking can only be confirmed by recording its full payment.");
         if (booking.BookingSeats.Any(seat => seat.Ticket is not null))
             return Failure<BookingRecordDto>(StatusCodes.Status409Conflict, "A booking with issued tickets cannot be edited.");
         var trip = await ResolveTripAsync(dto.RouteCode, dto.TravelDate, dto.DepartureTime, dto.BusPlateNumber, cancellationToken);
@@ -516,11 +514,18 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
         return Success<object?>(null, StatusCodes.Status204NoContent, "Booking deleted.");
     }
 
-    public async Task<IReadOnlyList<TicketRecordDto>> GetTicketsAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<TicketRecordDto>> GetTicketsAsync(
+        Guid? issuedByUserId,
+        CancellationToken cancellationToken)
     {
-        var tickets = await context.Tickets.AsNoTracking()
+        var query = context.Tickets.AsNoTracking();
+        if (issuedByUserId.HasValue)
+            query = query.Where(ticket => ticket.IssuedByUserId == issuedByUserId);
+        var tickets = await query
+            .Include(ticket => ticket.IssuedByUser)
             .Include(ticket => ticket.TicketScan).ThenInclude(scan => scan!.ScannedByNavigation)
             .Include(ticket => ticket.BookingSeat).ThenInclude(seat => seat.Booking).ThenInclude(booking => booking.Passenger)
+            .Include(ticket => ticket.BookingSeat).ThenInclude(seat => seat.Booking).ThenInclude(booking => booking.Payments)
             .Include(ticket => ticket.BookingSeat).ThenInclude(seat => seat.Booking).ThenInclude(booking => booking.Trip).ThenInclude(trip => trip.Route)
             .Include(ticket => ticket.BookingSeat).ThenInclude(seat => seat.Booking).ThenInclude(booking => booking.Trip).ThenInclude(trip => trip.Bus)
             .Include(ticket => ticket.BookingSeat).ThenInclude(seat => seat.TripSeat)
@@ -528,13 +533,18 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
         return tickets.Select(ToTicketDto).ToList();
     }
 
-    public async Task<ServiceResult<TicketRecordDto>> CreateTicketAsync(TicketRecordDto dto, CancellationToken cancellationToken)
+    public async Task<ServiceResult<TicketRecordDto>> CreateTicketAsync(
+        TicketRecordDto dto,
+        Guid? issuedByUserId,
+        CancellationToken cancellationToken)
     {
         if (!TryNormalizeTicketStatus(dto.Status, out var ticketStatus))
             return Failure<TicketRecordDto>(StatusCodes.Status400BadRequest, "Ticket status is not supported by the database schema.");
         var booking = await FindBookingAsync(dto.BookingCode, cancellationToken);
         if (booking is null) return Failure<TicketRecordDto>(StatusCodes.Status404NotFound, "The referenced booking does not exist.");
         if (booking.BookingStatus == "Cancelled") return Failure<TicketRecordDto>(StatusCodes.Status409Conflict, "Tickets cannot be issued for a cancelled booking.");
+        if (booking.Payments.Where(payment => payment.PaymentStatus == "Successful").Sum(payment => payment.Amount) < booking.TotalAmount)
+            return Failure<TicketRecordDto>(StatusCodes.Status409Conflict, "Payment must be completed before a ticket can be issued.");
         var seat = booking.BookingSeats.FirstOrDefault(item =>
             item.TripSeat.SeatNumber == dto.SeatNumber.ToString(CultureInfo.InvariantCulture));
         if (seat is null) return Failure<TicketRecordDto>(StatusCodes.Status400BadRequest, "The seat is not reserved by this booking.");
@@ -544,7 +554,8 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
             BookingSeatId = seat.BookingSeatId,
             TicketNumber = string.IsNullOrWhiteSpace(dto.TicketCode) ? CreateReference("TK") : dto.TicketCode.Trim(),
             TicketStatus = ticketStatus,
-            IssuedAt = DateTime.UtcNow
+            IssuedAt = DateTime.UtcNow,
+            IssuedByUserId = issuedByUserId
         };
         context.Tickets.Add(ticket);
         await context.SaveChangesAsync(cancellationToken);
@@ -552,10 +563,16 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
         return Success(ToTicketDto(ticket), StatusCodes.Status201Created, "Ticket issued.");
     }
 
-    public async Task<ServiceResult<TicketRecordDto>> UpdateTicketAsync(string code, TicketRecordDto dto, CancellationToken cancellationToken)
+    public async Task<ServiceResult<TicketRecordDto>> UpdateTicketAsync(
+        string code,
+        TicketRecordDto dto,
+        Guid? officerUserId,
+        CancellationToken cancellationToken)
     {
         var ticket = await FindTicketAsync(code, cancellationToken);
         if (ticket is null) return Failure<TicketRecordDto>(StatusCodes.Status404NotFound, "Ticket not found.");
+        if (officerUserId.HasValue && ticket.IssuedByUserId != officerUserId)
+            return Failure<TicketRecordDto>(StatusCodes.Status404NotFound, "Ticket not found.");
         if (!TryNormalizeTicketStatus(dto.Status, out var status))
             return Failure<TicketRecordDto>(StatusCodes.Status400BadRequest, "Ticket status is not supported by the database schema.");
         if (ticket.TicketStatus == "Used" && status != "Used")
@@ -593,11 +610,31 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
         return Success(ToTicketDto(ticket), StatusCodes.Status200OK, "Boarding confirmed.");
     }
 
-    public async Task<ServiceResult<TicketRecordDto>> CancelTicketAsync(string code, CancellationToken cancellationToken)
+    public async Task<ServiceResult<TicketRecordDto>> CancelTicketAsync(
+        string code,
+        Guid? officerUserId,
+        CancellationToken cancellationToken)
     {
         var ticket = await FindTicketAsync(code, cancellationToken);
         if (ticket is null) return Failure<TicketRecordDto>(StatusCodes.Status404NotFound, "Ticket not found.");
+        if (officerUserId.HasValue && ticket.IssuedByUserId != officerUserId)
+            return Failure<TicketRecordDto>(StatusCodes.Status404NotFound, "Ticket not found.");
         if (ticket.TicketStatus == "Used") return Failure<TicketRecordDto>(StatusCodes.Status409Conflict, "A used ticket cannot be cancelled.");
+        if (officerUserId.HasValue)
+        {
+            var settings = await context.SystemSettings.AsNoTracking()
+                .FirstOrDefaultAsync(item => item.SettingId == SystemSettingsService.PrimarySettingId, cancellationToken);
+            if (settings is { AllowTicketCancellation: false })
+                return Failure<TicketRecordDto>(StatusCodes.Status403Forbidden, "Ticket cancellation is currently disabled by system settings.");
+            if (settings is { CancellationNoticeHours: > 0 })
+            {
+                var departure = ticket.BookingSeat.Booking.Trip.DepartureTime;
+                if (departure - DateTime.Now < TimeSpan.FromHours(settings.CancellationNoticeHours))
+                    return Failure<TicketRecordDto>(
+                        StatusCodes.Status409Conflict,
+                        $"Tickets must be cancelled at least {settings.CancellationNoticeHours} hour(s) before departure.");
+            }
+        }
         ticket.TicketStatus = "Cancelled";
         await context.SaveChangesAsync(cancellationToken);
         await LoadTicketAsync(ticket, cancellationToken);
@@ -614,22 +651,62 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
         return Success<object?>(null, StatusCodes.Status204NoContent, "Ticket deleted.");
     }
 
-    public async Task<IReadOnlyList<PaymentRecordDto>> GetPaymentsAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<PaymentRecordDto>> GetPaymentsAsync(
+        Guid? recordedByUserId,
+        CancellationToken cancellationToken)
     {
-        var payments = await context.Payments.AsNoTracking()
+        var query = context.Payments.AsNoTracking();
+        if (recordedByUserId.HasValue)
+            query = query.Where(payment => payment.RecordedByUserId == recordedByUserId);
+        var payments = await query
             .Include(payment => payment.Booking).ThenInclude(booking => booking.Passenger)
             .Include(payment => payment.Booking).ThenInclude(booking => booking.Trip).ThenInclude(trip => trip.Route)
+            .Include(payment => payment.Booking).ThenInclude(booking => booking.BookingSeats).ThenInclude(seat => seat.Ticket)
+            .Include(payment => payment.RecordedByUser)
             .OrderByDescending(payment => payment.CreatedAt).ToListAsync(cancellationToken);
         return payments.Select(ToPaymentDto).ToList();
     }
 
-    public async Task<ServiceResult<PaymentRecordDto>> CreatePaymentAsync(PaymentRecordDto dto, CancellationToken cancellationToken)
+    public async Task<ServiceResult<PaymentRecordDto>> CreatePaymentAsync(
+        PaymentRecordDto dto,
+        Guid? recordedByUserId,
+        CancellationToken cancellationToken)
     {
         if (!TryNormalizePaymentStatus(dto.PaymentStatus, out var paymentStatus))
             return Failure<PaymentRecordDto>(StatusCodes.Status400BadRequest, "Payment status is not supported by the database schema.");
         var booking = await FindBookingAsync(dto.BookingCode, cancellationToken);
         if (booking is null) return Failure<PaymentRecordDto>(StatusCodes.Status404NotFound, "The referenced booking does not exist.");
         if (dto.Amount <= 0) return Failure<PaymentRecordDto>(StatusCodes.Status400BadRequest, "Payment amount must be greater than zero.");
+        if (booking.BookingStatus == "Cancelled") return Failure<PaymentRecordDto>(StatusCodes.Status409Conflict, "Payments cannot be recorded for a cancelled booking.");
+        if (string.IsNullOrWhiteSpace(dto.PaymentMethod) ||
+            !new[] { "Cash", "Telebirr", "CBE Birr", "Chapa", "Card" }.Contains(dto.PaymentMethod.Trim(), StringComparer.OrdinalIgnoreCase))
+            return Failure<PaymentRecordDto>(StatusCodes.Status400BadRequest, "Select a supported payment method.");
+        var settings = await context.SystemSettings.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.SettingId == SystemSettingsService.PrimarySettingId, cancellationToken);
+        if (settings is not null)
+        {
+            bool methodEnabled = dto.PaymentMethod.Trim().ToLowerInvariant() switch
+            {
+                "cash" => settings.EnableCashPayments,
+                "telebirr" => settings.EnableTelebirr,
+                "cbe birr" => settings.EnableCbeBirr,
+                "chapa" => settings.EnableChapa,
+                "card" => settings.EnableCardPayments,
+                _ => false
+            };
+            if (!methodEnabled)
+                return Failure<PaymentRecordDto>(StatusCodes.Status400BadRequest, $"{dto.PaymentMethod.Trim()} payments are currently disabled in system settings.");
+        }
+        if (paymentStatus is not ("Successful" or "Pending" or "Failed"))
+            return Failure<PaymentRecordDto>(StatusCodes.Status400BadRequest, "Use the refund operation to refund a payment.");
+        if (paymentStatus == "Successful")
+        {
+            var paidSoFar = booking.Payments
+                .Where(item => item.PaymentStatus == "Successful")
+                .Sum(item => item.Amount);
+            if (dto.Amount > booking.TotalAmount - paidSoFar)
+                return Failure<PaymentRecordDto>(StatusCodes.Status400BadRequest, "Payment amount cannot exceed the booking balance.");
+        }
         var status = paymentStatus;
         var payment = new Payment
         {
@@ -639,8 +716,9 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
             Amount = dto.Amount,
             Currency = "ETB",
             PaymentStatus = status,
-            PaidAt = status == "Successful" ? dto.TransactionDate == default ? DateTime.UtcNow : dto.TransactionDate : null,
-            CreatedAt = DateTime.UtcNow
+            PaidAt = status == "Successful" ? DateTime.UtcNow : null,
+            CreatedAt = DateTime.UtcNow,
+            RecordedByUserId = recordedByUserId
         };
         context.Payments.Add(payment);
         if (status == "Successful")
@@ -666,14 +744,26 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
     public async Task<ServiceResult<PaymentRecordDto>> RefundPaymentAsync(
         string receiptNumber,
         string notes,
+        Guid? officerUserId,
         CancellationToken cancellationToken)
     {
-        var payment = await context.Payments.Include(item => item.Booking)
+        var payment = await context.Payments.Include(item => item.RecordedByUser).Include(item => item.Booking)
             .ThenInclude(booking => booking.BookingSeats).ThenInclude(seat => seat.TripSeat)
             .Include(item => item.Booking).ThenInclude(booking => booking.BookingSeats).ThenInclude(seat => seat.Ticket)
             .FirstOrDefaultAsync(item => item.TransactionReference == receiptNumber || item.PaymentId.ToString() == receiptNumber, cancellationToken);
         if (payment is null) return Failure<PaymentRecordDto>(StatusCodes.Status404NotFound, "Payment receipt not found.");
+        if (officerUserId.HasValue && payment.RecordedByUserId != officerUserId)
+            return Failure<PaymentRecordDto>(StatusCodes.Status404NotFound, "Payment receipt not found.");
         if (payment.PaymentStatus == "Refunded") return Failure<PaymentRecordDto>(StatusCodes.Status409Conflict, "This payment has already been refunded.");
+        if (payment.PaymentStatus != "Successful")
+            return Failure<PaymentRecordDto>(StatusCodes.Status409Conflict, "Only a successful payment can be refunded.");
+        if (officerUserId.HasValue)
+        {
+            var settings = await context.SystemSettings.AsNoTracking()
+                .FirstOrDefaultAsync(item => item.SettingId == SystemSettingsService.PrimarySettingId, cancellationToken);
+            if (settings is { AllowRefunds: false })
+                return Failure<PaymentRecordDto>(StatusCodes.Status403Forbidden, "Refund processing is currently disabled by system settings.");
+        }
         if (await context.Tickets.AnyAsync(ticket =>
                 ticket.BookingSeat.BookingId == payment.BookingId && ticket.TicketStatus == "Used", cancellationToken))
             return Failure<PaymentRecordDto>(StatusCodes.Status409Conflict, "A booking with used tickets cannot be refunded.");
@@ -755,8 +845,11 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
             .FirstOrDefaultAsync(booking => booking.BookingReference == code, cancellationToken);
 
     private async Task<Ticket?> FindTicketAsync(string code, CancellationToken cancellationToken) =>
-        await context.Tickets.Include(ticket => ticket.TicketScan).ThenInclude(scan => scan!.ScannedByNavigation)
+        await context.Tickets
+            .Include(ticket => ticket.IssuedByUser)
+            .Include(ticket => ticket.TicketScan).ThenInclude(scan => scan!.ScannedByNavigation)
             .Include(ticket => ticket.BookingSeat).ThenInclude(seat => seat.Booking).ThenInclude(booking => booking.Passenger)
+            .Include(ticket => ticket.BookingSeat).ThenInclude(seat => seat.Booking).ThenInclude(booking => booking.Payments)
             .Include(ticket => ticket.BookingSeat).ThenInclude(seat => seat.Booking).ThenInclude(booking => booking.Trip).ThenInclude(trip => trip.Route)
             .Include(ticket => ticket.BookingSeat).ThenInclude(seat => seat.Booking).ThenInclude(booking => booking.Trip).ThenInclude(trip => trip.Bus)
             .Include(ticket => ticket.BookingSeat).ThenInclude(seat => seat.TripSeat)
@@ -829,9 +922,11 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
 
     private async Task LoadTicketAsync(Ticket ticket, CancellationToken cancellationToken)
     {
+        await context.Entry(ticket).Reference(item => item.IssuedByUser).LoadAsync(cancellationToken);
         await context.Entry(ticket).Reference(item => item.BookingSeat).Query()
             .Include(item => item.TripSeat)
             .Include(item => item.Booking).ThenInclude(item => item.Passenger)
+            .Include(item => item.Booking).ThenInclude(item => item.Payments)
             .Include(item => item.Booking).ThenInclude(item => item.Trip).ThenInclude(item => item.Route)
             .Include(item => item.Booking).ThenInclude(item => item.Trip).ThenInclude(item => item.Bus)
             .LoadAsync(cancellationToken);
@@ -842,8 +937,11 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
     private async Task LoadPaymentAsync(Payment payment, CancellationToken cancellationToken)
     {
         await context.Entry(payment).Reference(item => item.Booking).Query()
-            .Include(item => item.Passenger).Include(item => item.Trip).ThenInclude(item => item.Route)
+            .Include(item => item.Passenger)
+            .Include(item => item.Trip).ThenInclude(item => item.Route)
+            .Include(item => item.BookingSeats).ThenInclude(seat => seat.Ticket)
             .LoadAsync(cancellationToken);
+        await context.Entry(payment).Reference(item => item.RecordedByUser).LoadAsync(cancellationToken);
     }
 
     private static BusRecordDto ToBusDto(Bus bus) => new()
@@ -927,6 +1025,12 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
     {
         var booking = ticket.BookingSeat.Booking;
         var trip = booking.Trip;
+        string paymentStatus = booking.Payments.Any(payment => payment.PaymentStatus == "Successful")
+            ? "Paid"
+            : booking.Payments.Any(payment => payment.PaymentStatus == "Refunded")
+                ? "Refunded"
+                : "Pending";
+
         return new TicketRecordDto
         {
             TicketCode = ticket.TicketNumber,
@@ -945,25 +1049,64 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
             BusModel = trip.Bus.BusModel ?? string.Empty,
             SeatNumber = int.TryParse(ticket.BookingSeat.TripSeat.SeatNumber, out var number) ? number : 0,
             FareAmount = ticket.BookingSeat.SeatPrice,
-            Status = ticket.TicketStatus == "Used" ? "Boarded" : ticket.TicketStatus,
+            Status = ticket.TicketStatus switch
+            {
+                "Used" => "Boarded",
+                "Issued" => "Valid",
+                _ => ticket.TicketStatus
+            },
             SecurityVerificationCode = ticket.QrCodeToken.ToString(),
-            IssuedDate = ticket.IssuedAt,
-            BoardedTime = ticket.UsedAt,
-            VerifiedBy = ticket.TicketScan?.ScannedByNavigation.FullName ?? string.Empty
+            IssuedDate = DateTime.SpecifyKind(ticket.IssuedAt, DateTimeKind.Utc),
+            BoardedTime = ticket.UsedAt.HasValue ? DateTime.SpecifyKind(ticket.UsedAt.Value, DateTimeKind.Utc) : null,
+            VerifiedBy = ticket.TicketScan?.ScannedByNavigation.FullName ?? string.Empty,
+            PaymentStatus = paymentStatus,
+            IssuedByOfficer = ticket.IssuedByUser?.FullName ?? string.Empty
         };
     }
 
-    private static PaymentRecordDto ToPaymentDto(Payment payment) => new()
+    public async Task<OperationalPoliciesDto> GetOperationalPoliciesAsync(CancellationToken cancellationToken)
     {
-        ReceiptNumber = payment.TransactionReference ?? payment.PaymentId.ToString(CultureInfo.InvariantCulture),
-        BookingCode = payment.Booking.BookingReference,
-        PassengerName = payment.Booking.Passenger.FullName,
-        RouteName = payment.Booking.Trip.Route.RouteName,
-        Amount = payment.Amount,
-        PaymentMethod = payment.PaymentProvider,
-        PaymentStatus = payment.PaymentStatus,
-        TransactionDate = payment.PaidAt ?? payment.CreatedAt
-    };
+        var settings = await context.SystemSettings.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.SettingId == SystemSettingsService.PrimarySettingId, cancellationToken)
+            ?? SystemSettingsService.CreateDefaultSetting();
+
+        return new OperationalPoliciesDto(
+            settings.AllowTicketCancellation,
+            settings.CancellationNoticeHours,
+            settings.RefundFeePercent,
+            settings.SeatHoldMinutes,
+            settings.MaxSeatsPerBooking,
+            settings.EnableCashPayments,
+            settings.EnableTelebirr,
+            settings.EnableCbeBirr,
+            settings.EnableChapa,
+            settings.EnableCardPayments,
+            settings.Currency,
+            settings.AllowRefunds,
+            settings.MaintenanceMode);
+    }
+
+    private static PaymentRecordDto ToPaymentDto(Payment payment)
+    {
+        var ticketNumbers = payment.Booking.BookingSeats
+            .Select(seat => seat.Ticket?.TicketNumber)
+            .Where(number => !string.IsNullOrWhiteSpace(number))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+        return new PaymentRecordDto
+        {
+            ReceiptNumber = payment.TransactionReference ?? payment.PaymentId.ToString(CultureInfo.InvariantCulture),
+            BookingCode = payment.Booking.BookingReference,
+            TicketCode = string.Join(", ", ticketNumbers),
+            PassengerName = payment.Booking.Passenger.FullName,
+            RouteName = payment.Booking.Trip.Route.RouteName,
+            Amount = payment.Amount,
+            PaymentMethod = payment.PaymentProvider,
+            PaymentStatus = payment.PaymentStatus,
+            TransactionDate = DateTime.SpecifyKind(payment.PaidAt ?? payment.CreatedAt, DateTimeKind.Utc),
+            CashierName = payment.RecordedByUser?.FullName ?? string.Empty
+        };
+    }
 
     private static CustomerInquiryDto ToInquiryDto(CustomerInquiryEntity inquiry) => new()
     {
@@ -1022,10 +1165,10 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
     {
         normalized = status.Trim().ToLowerInvariant() switch
         {
+            "valid" or "issued" => "Issued",
             "boarded" or "used" => "Used",
             "cancelled" => "Cancelled",
             "expired" => "Expired",
-            "issued" => "Issued",
             _ => string.Empty
         };
         return normalized.Length > 0;
