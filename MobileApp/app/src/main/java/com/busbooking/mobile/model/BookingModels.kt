@@ -50,7 +50,7 @@ data class ProfileUpdateRequest(
 
 data class DriverAssignment(
     @SerializedName("busId")
-    val busId: Int,
+    val busId: Long,
     @SerializedName("busName")
     val busName: String,
     @SerializedName("busModel")
@@ -59,25 +59,33 @@ data class DriverAssignment(
     val busLevel: String,
     @SerializedName("seatCapacity")
     val seatCapacity: Int,
+    @SerializedName("plateNumber")
+    val plateNumber: String,
     @SerializedName("routeId")
-    val routeId: Int,
+    val routeId: Long,
     @SerializedName("origin")
     val origin: String,
     @SerializedName("destination")
     val destination: String,
-    @SerializedName("basePrice")
-    val basePrice: Double
+    @SerializedName("pricePerSeat")
+    val pricePerSeat: Double,
+    @SerializedName("driverName")
+    val driverName: String,
+    @SerializedName("driverPhone")
+    val driverPhone: String
 )
 
 data class PassengerManifestEntry(
-    @SerializedName("fullName")
-    val fullName: String,
+    @SerializedName("passengerName")
+    val passengerName: String,
     @SerializedName("phoneNumber")
     val phoneNumber: String,
     @SerializedName("seatNumber")
     val seatNumber: Int,
     @SerializedName("ticketNumber")
-    val ticketNumber: String
+    val ticketNumber: String,
+    @SerializedName("totalTicketsForPassenger")
+    val totalTicketsForPassenger: Int
 )
 
 data class DriverTrip(
@@ -95,6 +103,8 @@ data class DriverTrip(
     val seatCapacity: Int,
     @SerializedName("departureTime")
     val departureTime: String,
+    @SerializedName("expectedArrival")
+    val expectedArrival: String,
     @SerializedName("fare")
     val fare: Double,
     @SerializedName("status")
@@ -117,8 +127,8 @@ data class DriverDashboard(
 data class CreateTripRequest(
     @SerializedName("departureTime")
     val departureTime: String,
-    @SerializedName("fare")
-    val fare: Double
+    @SerializedName("expectedArrival")
+    val expectedArrival: String
 )
 
 data class PassengerTrip(
@@ -136,6 +146,8 @@ data class PassengerTrip(
     val seatCapacity: Int,
     @SerializedName("departureTime")
     val departureTime: String,
+    @SerializedName("expectedArrival")
+    val expectedArrival: String,
     @SerializedName("fare")
     val fare: Double,
     @SerializedName("seatsAvailable")
@@ -160,6 +172,8 @@ data class ReservationResponse(
     val tripId: String,
     @SerializedName("seatNumber")
     val seatNumber: Int,
+    @SerializedName("totalAmount")
+    val totalAmount: Double,
     @SerializedName("status")
     val status: String,
     @SerializedName("reservedUntil")

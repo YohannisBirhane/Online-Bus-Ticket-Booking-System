@@ -7,29 +7,29 @@ public sealed class DemoDataSeeder(
     string connectionString,
     ILogger<DemoDataSeeder> logger)
 {
-    private static readonly (string Name, string Model, string Level, int Capacity)[] Buses =
+    private static readonly (string Name, string Model, string LevelName, int Capacity, string Plate)[] Buses =
     [
-        ("Demo Bus 101", "Coach 45", "Premium", 45),
-        ("Demo Bus 102", "Coach 40", "Standard", 40),
-        ("Demo Bus 103", "Coach 35", "Economy", 35)
+        ("Abay Express 101", "Coach 45", "Premium", 45, "ET-B-10001"),
+        ("Selam Bus 102", "Coach 40", "Standard", 40, "ET-B-10002"),
+        ("Zemen Bus 103", "Coach 35", "Economy", 35, "ET-B-10003")
     ];
 
-    private static readonly (string Destination, decimal Distance, int Minutes, decimal Fare)[] Routes =
+    private static readonly (string RouteName, string Destination, decimal Distance, int Minutes, decimal BasePrice)[] Routes =
     [
-        ("Addis Ababa", 130m, 180, 650m),
-        ("Dessie", 180m, 240, 800m),
-        ("Debre Markos", 240m, 300, 900m)
+        ("Debre Berhan - Addis Ababa", "Addis Ababa", 130m, 180, 650m),
+        ("Debre Berhan - Dessie", "Dessie", 180m, 240, 800m),
+        ("Debre Berhan - Hawassa", "Hawassa", 410m, 480, 1100m)
     ];
 
     private static readonly (string Name, string Email, string Phone, string Role)[] Users =
     [
-        ("Demo Driver 1", "driver1@example.test", "+10000000001", "Driver"),
-        ("Demo Driver 2", "driver2@example.test", "+10000000002", "Driver"),
-        ("Demo Driver 3", "driver3@example.test", "+10000000003", "Driver"),
-        ("Demo Passenger 1", "passenger1@example.test", "+10000000101", "Passenger"),
-        ("Demo Passenger 2", "passenger2@example.test", "+10000000102", "Passenger"),
-        ("Demo Passenger 3", "passenger3@example.test", "+10000000103", "Passenger"),
-        ("Demo Administrator", "admin@example.test", "+10000000999", "Administrator")
+        ("Driver Abebe Kebede", "driver1@example.test", "+251911000001", "Driver"),
+        ("Driver Bekele Tessema", "driver2@example.test", "+251911000002", "Driver"),
+        ("Driver Chala Gemechu", "driver3@example.test", "+251911000003", "Driver"),
+        ("Passenger Almaz Yohannes", "passenger1@example.test", "+251911000101", "Passenger"),
+        ("Passenger Dawit Alemu", "passenger2@example.test", "+251911000102", "Passenger"),
+        ("Passenger Tigist Haile", "passenger3@example.test", "+251911000103", "Passenger"),
+        ("System Administrator", "admin@example.test", "+251911000999", "Administrator")
     ];
 
     public async Task SeedAsync(string password, CancellationToken cancellationToken)
@@ -43,37 +43,32 @@ public sealed class DemoDataSeeder(
         try
         {
             var roleIds = await GetRoleIdsAsync(connection, transaction, cancellationToken);
-            var busIds = await EnsureBusesAsync(connection, transaction, cancellationToken);
+            var busLevelIds = await EnsureBusLevelsAsync(connection, transaction, cancellationToken);
+            var userIds = await EnsureUsersAsync(connection, transaction, roleIds, password, cancellationToken);
+            var driverIds = await EnsureDriversAsync(connection, transaction, userIds, cancellationToken);
             var routeIds = await EnsureRoutesAsync(connection, transaction, cancellationToken);
-            var userIds = await EnsureUsersAsync(
-                connection,
-                transaction,
-                roleIds,
-                password,
-                cancellationToken);
+            var busIds = await EnsureBusesAsync(connection, transaction, busLevelIds, driverIds, cancellationToken);
 
             for (var index = 0; index < 3; index++)
             {
+                var driverEmail = $"driver{index + 1}@example.test";
+                var driverId = driverIds[driverEmail];
+                var busId = busIds[index];
+                var routeId = routeIds[index];
+                var price = Routes[index].BasePrice;
+
                 await EnsureDriverAssignmentAsync(
                     connection,
                     transaction,
-                    userIds[$"driver{index + 1}@example.test"],
-                    busIds[index],
-                    routeIds[index],
-                    cancellationToken);
-                await EnsureTripAsync(
-                    connection,
-                    transaction,
-                    userIds[$"driver{index + 1}@example.test"],
-                    busIds[index],
-                    routeIds[index],
-                    Routes[index].Fare,
-                    index,
+                    driverId,
+                    busId,
+                    routeId,
+                    price,
                     cancellationToken);
             }
 
             await transaction.CommitAsync(cancellationToken);
-            logger.LogInformation("Development fleet and sample accounts are ready.");
+            logger.LogInformation("Database seeded with 3 passengers, 3 drivers, 3 buses, 3 Debre Berhan routes, and assignments.");
         }
         catch
         {
@@ -87,6 +82,19 @@ public sealed class DemoDataSeeder(
         SqlTransaction transaction,
         CancellationToken cancellationToken)
     {
+        string[] requiredRoles = ["Administrator", "Passenger", "Driver"];
+        foreach (var roleName in requiredRoles)
+        {
+            await using var insertCmd = connection.CreateCommand();
+            insertCmd.Transaction = transaction;
+            insertCmd.CommandText = """
+                IF NOT EXISTS (SELECT 1 FROM dbo.Roles WHERE role_name = @roleName)
+                    INSERT INTO dbo.Roles (role_name, description) VALUES (@roleName, @roleName);
+                """;
+            insertCmd.Parameters.Add("@roleName", SqlDbType.VarChar, 30).Value = roleName;
+            await insertCmd.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         var roles = new Dictionary<string, short>(StringComparer.OrdinalIgnoreCase);
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -100,63 +108,27 @@ public sealed class DemoDataSeeder(
         return roles;
     }
 
-    private static async Task<int[]> EnsureBusesAsync(
+    private static async Task<Dictionary<string, short>> EnsureBusLevelsAsync(
         SqlConnection connection,
         SqlTransaction transaction,
         CancellationToken cancellationToken)
     {
-        var ids = new int[Buses.Length];
-        for (var index = 0; index < Buses.Length; index++)
+        var levels = new Dictionary<string, short>(StringComparer.OrdinalIgnoreCase);
+        string[] names = ["Economy", "Standard", "Premium"];
+        foreach (var name in names)
         {
-            var bus = Buses[index];
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
-                IF NOT EXISTS (SELECT 1 FROM dbo.Buses WHERE bus_name = @name)
-                    INSERT INTO dbo.Buses (bus_name, model, bus_level, seat_capacity)
-                    VALUES (@name, @model, @level, @capacity);
-                SELECT bus_id FROM dbo.Buses WHERE bus_name = @name;
+                IF NOT EXISTS (SELECT 1 FROM dbo.BusLevels WHERE level_name = @name)
+                    INSERT INTO dbo.BusLevels (level_name, description) VALUES (@name, @name);
+                SELECT bus_level_id FROM dbo.BusLevels WHERE level_name = @name;
                 """;
-            command.Parameters.Add("@name", SqlDbType.NVarChar, 100).Value = bus.Name;
-            command.Parameters.Add("@model", SqlDbType.NVarChar, 100).Value = bus.Model;
-            command.Parameters.Add("@level", SqlDbType.NVarChar, 30).Value = bus.Level;
-            command.Parameters.Add("@capacity", SqlDbType.Int).Value = bus.Capacity;
-            ids[index] = Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
+            command.Parameters.Add("@name", SqlDbType.VarChar, 30).Value = name;
+            levels[name] = Convert.ToInt16(await command.ExecuteScalarAsync(cancellationToken));
         }
 
-        return ids;
-    }
-
-    private static async Task<int[]> EnsureRoutesAsync(
-        SqlConnection connection,
-        SqlTransaction transaction,
-        CancellationToken cancellationToken)
-    {
-        var ids = new int[Routes.Length];
-        for (var index = 0; index < Routes.Length; index++)
-        {
-            var route = Routes[index];
-            await using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = """
-                IF NOT EXISTS (
-                    SELECT 1 FROM dbo.Routes
-                    WHERE origin = N'Debre Berhan' AND destination = @destination
-                )
-                    INSERT INTO dbo.Routes
-                        (origin, destination, distance_km, estimated_duration_minutes, base_price)
-                    VALUES (N'Debre Berhan', @destination, @distance, @minutes, @fare);
-                SELECT route_id FROM dbo.Routes
-                WHERE origin = N'Debre Berhan' AND destination = @destination;
-                """;
-            command.Parameters.Add("@destination", SqlDbType.NVarChar, 100).Value = route.Destination;
-            command.Parameters.Add("@distance", SqlDbType.Decimal).Value = route.Distance;
-            command.Parameters.Add("@minutes", SqlDbType.Int).Value = route.Minutes;
-            command.Parameters.Add("@fare", SqlDbType.Decimal).Value = route.Fare;
-            ids[index] = Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
-        }
-
-        return ids;
+        return levels;
     }
 
     private static async Task<Dictionary<string, Guid>> EnsureUsersAsync(
@@ -201,60 +173,125 @@ public sealed class DemoDataSeeder(
         return users;
     }
 
+    private static async Task<Dictionary<string, Guid>> EnsureDriversAsync(
+        SqlConnection connection,
+        SqlTransaction transaction,
+        IReadOnlyDictionary<string, Guid> userIds,
+        CancellationToken cancellationToken)
+    {
+        var drivers = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        string[] driverEmails = ["driver1@example.test", "driver2@example.test", "driver3@example.test"];
+
+        foreach (var email in driverEmails)
+        {
+            var userId = userIds[email];
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                IF NOT EXISTS (SELECT 1 FROM dbo.Drivers WHERE user_id = @userId)
+                    INSERT INTO dbo.Drivers (driver_id, user_id, driver_status, assigned_at)
+                    VALUES (@driverId, @userId, 'Active', SYSUTCDATETIME());
+                SELECT driver_id FROM dbo.Drivers WHERE user_id = @userId;
+                """;
+            var driverId = Guid.NewGuid();
+            command.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
+            command.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = userId;
+            drivers[email] = (Guid)(await command.ExecuteScalarAsync(cancellationToken)
+                ?? throw new InvalidOperationException($"Could not create driver record for '{email}'."));
+        }
+
+        return drivers;
+    }
+
+    private static async Task<long[]> EnsureBusesAsync(
+        SqlConnection connection,
+        SqlTransaction transaction,
+        IReadOnlyDictionary<string, short> busLevelIds,
+        IReadOnlyDictionary<string, Guid> driverIds,
+        CancellationToken cancellationToken)
+    {
+        var ids = new long[Buses.Length];
+        for (var index = 0; index < Buses.Length; index++)
+        {
+            var bus = Buses[index];
+            var driverEmail = $"driver{index + 1}@example.test";
+            var driverId = driverIds[driverEmail];
+            var levelId = busLevelIds[bus.LevelName];
+
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                IF NOT EXISTS (SELECT 1 FROM dbo.Buses WHERE plate_number = @plate)
+                    INSERT INTO dbo.Buses
+                        (bus_level_id, plate_number, bus_name, bus_model, seat_capacity, status, driver_id)
+                    VALUES
+                        (@levelId, @plate, @name, @model, @capacity, 'Available', @driverId);
+                SELECT bus_id FROM dbo.Buses WHERE plate_number = @plate;
+                """;
+            command.Parameters.Add("@levelId", SqlDbType.SmallInt).Value = levelId;
+            command.Parameters.Add("@plate", SqlDbType.VarChar, 20).Value = bus.Plate;
+            command.Parameters.Add("@name", SqlDbType.NVarChar, 100).Value = bus.Name;
+            command.Parameters.Add("@model", SqlDbType.VarChar, 50).Value = bus.Model;
+            command.Parameters.Add("@capacity", SqlDbType.Int).Value = bus.Capacity;
+            command.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
+            ids[index] = Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken));
+        }
+
+        return ids;
+    }
+
+    private static async Task<long[]> EnsureRoutesAsync(
+        SqlConnection connection,
+        SqlTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var ids = new long[Routes.Length];
+        for (var index = 0; index < Routes.Length; index++)
+        {
+            var route = Routes[index];
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                IF NOT EXISTS (
+                    SELECT 1 FROM dbo.Routes
+                    WHERE origin = N'Debre Berhan' AND destination = @destination
+                )
+                    INSERT INTO dbo.Routes
+                        (route_name, origin, destination, distance_km, estimated_duration_minutes)
+                    VALUES (@routeName, N'Debre Berhan', @destination, @distance, @minutes);
+                SELECT route_id FROM dbo.Routes
+                WHERE origin = N'Debre Berhan' AND destination = @destination;
+                """;
+            command.Parameters.Add("@routeName", SqlDbType.NVarChar, 100).Value = route.RouteName;
+            command.Parameters.Add("@destination", SqlDbType.NVarChar, 100).Value = route.Destination;
+            command.Parameters.Add("@distance", SqlDbType.Decimal).Value = route.Distance;
+            command.Parameters.Add("@minutes", SqlDbType.Int).Value = route.Minutes;
+            ids[index] = Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken));
+        }
+
+        return ids;
+    }
+
     private static async Task EnsureDriverAssignmentAsync(
         SqlConnection connection,
         SqlTransaction transaction,
         Guid driverId,
-        int busId,
-        int routeId,
+        long busId,
+        long routeId,
+        decimal pricePerSeat,
         CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             IF NOT EXISTS (SELECT 1 FROM dbo.DriverAssignments WHERE driver_id = @driverId)
-                INSERT INTO dbo.DriverAssignments (driver_id, bus_id, route_id)
-                VALUES (@driverId, @busId, @routeId);
-            IF NOT EXISTS (
-                SELECT 1 FROM dbo.DriverAssignments
-                WHERE driver_id = @driverId AND bus_id = @busId AND route_id = @routeId
-            )
-                THROW 51000, 'A demo driver already has a different bus or route assignment.', 1;
+                INSERT INTO dbo.DriverAssignments (driver_id, bus_id, route_id, price_per_seat)
+                VALUES (@driverId, @busId, @routeId, @price);
             """;
         command.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
-        command.Parameters.Add("@busId", SqlDbType.Int).Value = busId;
-        command.Parameters.Add("@routeId", SqlDbType.Int).Value = routeId;
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    private static async Task EnsureTripAsync(
-        SqlConnection connection,
-        SqlTransaction transaction,
-        Guid driverId,
-        int busId,
-        int routeId,
-        decimal fare,
-        int offset,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            IF NOT EXISTS (
-                SELECT 1 FROM dbo.Trips
-                WHERE driver_id = @driverId AND route_id = @routeId AND status = 'Scheduled'
-            )
-                INSERT INTO dbo.Trips
-                    (trip_id, driver_id, bus_id, route_id, departure_time, fare)
-                VALUES (@tripId, @driverId, @busId, @routeId, @departure, @fare);
-            """;
-        command.Parameters.Add("@tripId", SqlDbType.UniqueIdentifier).Value = Guid.NewGuid();
-        command.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
-        command.Parameters.Add("@busId", SqlDbType.Int).Value = busId;
-        command.Parameters.Add("@routeId", SqlDbType.Int).Value = routeId;
-        command.Parameters.Add("@departure", SqlDbType.DateTime2)
-            .Value = DateTime.UtcNow.Date.AddDays(1).AddHours(8 + offset * 2);
-        command.Parameters.Add("@fare", SqlDbType.Decimal).Value = fare;
+        command.Parameters.Add("@busId", SqlDbType.BigInt).Value = busId;
+        command.Parameters.Add("@routeId", SqlDbType.BigInt).Value = routeId;
+        command.Parameters.Add("@price", SqlDbType.Decimal).Value = pricePerSeat;
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }

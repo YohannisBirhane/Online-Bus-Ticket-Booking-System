@@ -3,8 +3,11 @@ package com.busbooking.mobile
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
+import android.os.CountDownTimer
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
+import android.widget.AutoCompleteTextView
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -25,7 +28,6 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -33,10 +35,14 @@ class PassengerDashboardActivity : AppCompatActivity() {
     private val repository = BookingRepository()
     private val session get() = AuthSessionStore.session
 
+    private var allTrips: List<PassengerTrip> = emptyList()
+    private var selectedRouteFilter: String = "All Routes"
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_passenger_dashboard)
+
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.passengerRoot)) { view, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
@@ -54,8 +60,26 @@ class PassengerDashboardActivity : AppCompatActivity() {
             R.string.greeting_format,
             session?.fullName.orEmpty()
         )
+
+        setupRouteFilter()
         loadProfile()
         loadTrips()
+    }
+
+    private fun setupRouteFilter() {
+        val filterOptions = arrayOf(
+            "All Routes",
+            "Debre Berhan to Addis Ababa",
+            "Debre Berhan to Dessie",
+            "Debre Berhan to Hawassa"
+        )
+        val adapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, filterOptions)
+        val autoComplete = findViewById<AutoCompleteTextView>(R.id.actvRouteFilter)
+        autoComplete.setAdapter(adapter)
+        autoComplete.setOnItemClickListener { _, _, position, _ ->
+            selectedRouteFilter = filterOptions[position]
+            applyTripFilter()
+        }
     }
 
     private fun loadProfile() {
@@ -77,10 +101,23 @@ class PassengerDashboardActivity : AppCompatActivity() {
         progress.visibility = View.VISIBLE
         lifecycleScope.launch {
             repository.getPassengerTrips(token)
-                .onSuccess(::renderTrips)
+                .onSuccess { trips ->
+                    allTrips = trips
+                    applyTripFilter()
+                }
                 .onFailure(::showError)
             progress.visibility = View.GONE
         }
+    }
+
+    private fun applyTripFilter() {
+        val filtered = if (selectedRouteFilter == "All Routes") {
+            allTrips
+        } else {
+            val destinationTarget = selectedRouteFilter.substringAfter("Debre Berhan to ").trim()
+            allTrips.filter { it.destination.equals(destinationTarget, ignoreCase = true) }
+        }
+        renderTrips(filtered)
     }
 
     private fun renderTrips(trips: List<PassengerTrip>) {
@@ -111,12 +148,15 @@ class PassengerDashboardActivity : AppCompatActivity() {
         }
         content.addView(label("${trip.origin} to ${trip.destination}", 19, true))
         content.addView(label(
-            "${trip.busName} · ${trip.busLevel} · ${trip.seatCapacity} seats",
+            "${trip.busName} · ${trip.busLevel} · ${trip.seatCapacity} total seats",
             14
         ))
+        content.addView(label("Start: ${formatDeparture(trip.departureTime)}", 14))
+        content.addView(label("End: ${formatDeparture(trip.expectedArrival)}", 14))
         content.addView(label(
-            "${formatDeparture(trip.departureTime)} · ETB ${formatFare(trip.fare)}",
-            14
+            "Fare per seat: ETB ${formatFare(trip.fare)}",
+            15,
+            true
         ))
         content.addView(label(
             getString(R.string.seats_available_format, trip.seatsAvailable),
@@ -189,7 +229,7 @@ class PassengerDashboardActivity : AppCompatActivity() {
             repository.reserveSeat(token, trip.tripId, seatNumber)
                 .onSuccess { reservation ->
                     loadTrips()
-                    showPaymentDialog(reservation)
+                    showPaymentTimerDialog(trip, reservation)
                 }
                 .onFailure { error ->
                     showError(error)
@@ -198,17 +238,81 @@ class PassengerDashboardActivity : AppCompatActivity() {
         }
     }
 
-    private fun showPaymentDialog(reservation: ReservationResponse) {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.simulate_payment_title)
-            .setMessage(R.string.payment_hold_note)
-            .setNegativeButton(R.string.simulate_payment_failure) { _, _ ->
-                submitSimulatedPayment(reservation, succeeded = false)
+    private fun showPaymentTimerDialog(trip: PassengerTrip, reservation: ReservationResponse) {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+        }
+
+        val tvDetails = TextView(this).apply {
+            text = "Trip: ${trip.origin} to ${trip.destination}\n" +
+                "Seat Number: ${reservation.seatNumber}\n" +
+                "Total Amount: ETB ${formatFare(reservation.totalAmount)}"
+            textSize = 15f
+            setTextColor(getColor(R.color.ink))
+        }
+        val tvTimer = TextView(this).apply {
+            text = "Hold Expires In: 1:00"
+            textSize = 18f
+            setTextColor(getColor(R.color.brand_teal))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        val tvNote = TextView(this).apply {
+            text = "Your seat is held for 1 minute while you complete payment. If not paid within 1 minute, the hold expires and the seat is released to other passengers."
+            textSize = 13f
+            setTextColor(getColor(R.color.ink_muted))
+        }
+
+        layout.addView(tvDetails)
+        layout.addView(tvTimer)
+        layout.addView(tvNote)
+
+        var dialog: AlertDialog? = null
+        var isCompleted = false
+
+        val countDownTimer = object : CountDownTimer(60_000, 1000) {
+            override fun onTick(millisUntilFinished: Long) {
+                val secondsLeft = (millisUntilFinished / 1000).toInt()
+                tvTimer.text = String.format(Locale.US, "Hold Expires In: 0:%02d", secondsLeft)
             }
-            .setPositiveButton(R.string.simulate_payment_success) { _, _ ->
-                submitSimulatedPayment(reservation, succeeded = true)
+
+            override fun onFinish() {
+                if (!isCompleted) {
+                    isCompleted = true
+                    dialog?.dismiss()
+                    Snackbar.make(
+                        findViewById(R.id.passengerRoot),
+                        "1 minute payment window expired. Seat hold was released.",
+                        Snackbar.LENGTH_LONG
+                    ).show()
+                    loadTrips()
+                }
             }
-            .show()
+        }
+
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Complete Payment (1-Min Hold)")
+            .setView(layout)
+            .setCancelable(false)
+            .setNegativeButton("Cancel Hold") { _, _ ->
+                if (!isCompleted) {
+                    isCompleted = true
+                    countDownTimer.cancel()
+                    submitSimulatedPayment(reservation, succeeded = false)
+                }
+            }
+            .setPositiveButton("Pay Now (Simulate)") { _, _ ->
+                if (!isCompleted) {
+                    isCompleted = true
+                    countDownTimer.cancel()
+                    submitSimulatedPayment(reservation, succeeded = true)
+                }
+            }
+            .create()
+
+        dialog.show()
+        countDownTimer.start()
     }
 
     private fun submitSimulatedPayment(reservation: ReservationResponse, succeeded: Boolean) {
@@ -216,12 +320,25 @@ class PassengerDashboardActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repository.simulatePayment(token, reservation.reservationId, succeeded)
                 .onSuccess { result ->
-                    val message = if (result.status == "Paid") {
-                        getString(R.string.payment_succeeded_format, result.ticketNumber.orEmpty())
+                    if (result.status == "Paid") {
+                        AlertDialog.Builder(this@PassengerDashboardActivity)
+                            .setTitle("Booking & Payment Successful!")
+                            .setMessage(
+                                "Ticket Issued Successfully!\n\n" +
+                                    "Ticket Number: ${result.ticketNumber}\n" +
+                                    "Seat Number: ${result.seatNumber}\n" +
+                                    "Booking ID: ${result.reservationId}\n" +
+                                    "Total Paid: ETB ${formatFare(result.totalAmount)}"
+                            )
+                            .setPositiveButton("OK") { dialog, _ -> dialog.dismiss() }
+                            .show()
                     } else {
-                        getString(R.string.payment_failed_released)
+                        Snackbar.make(
+                            findViewById(R.id.passengerRoot),
+                            "Payment was not completed. Seat released.",
+                            Snackbar.LENGTH_LONG
+                        ).show()
                     }
-                    Snackbar.make(findViewById(R.id.passengerRoot), message, Snackbar.LENGTH_LONG).show()
                     loadTrips()
                 }
                 .onFailure { error ->
@@ -250,7 +367,9 @@ class PassengerDashboardActivity : AppCompatActivity() {
 
     private fun signOut() {
         AuthSessionStore.clear()
-        startActivity(Intent(this, MainActivity::class.java))
+        val intent = Intent(this, MainActivity::class.java)
+        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        startActivity(intent)
         finish()
     }
 

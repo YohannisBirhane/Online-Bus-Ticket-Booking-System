@@ -22,21 +22,25 @@ public sealed record ProfileResponse(
 public sealed record ProfileUpdateRequest(string? FullName, string? PhoneNumber);
 
 public sealed record DriverAssignmentResponse(
-    int BusId,
+    long BusId,
     string BusName,
     string BusModel,
     string BusLevel,
     int SeatCapacity,
-    int RouteId,
+    string PlateNumber,
+    long RouteId,
     string Origin,
     string Destination,
-    decimal BasePrice);
+    decimal PricePerSeat,
+    string DriverName,
+    string DriverPhone);
 
 public sealed record PassengerManifestEntry(
-    string FullName,
+    string PassengerName,
     string PhoneNumber,
     int SeatNumber,
-    string TicketNumber);
+    string TicketNumber,
+    int TotalTicketsForPassenger);
 
 public sealed record DriverTripResponse(
     string TripId,
@@ -46,6 +50,7 @@ public sealed record DriverTripResponse(
     string BusLevel,
     int SeatCapacity,
     DateTimeOffset DepartureTime,
+    DateTimeOffset ExpectedArrival,
     decimal Fare,
     string Status,
     int SeatsAvailable,
@@ -56,7 +61,9 @@ public sealed record DriverDashboardResponse(
     DriverAssignmentResponse Assignment,
     IReadOnlyList<DriverTripResponse> Trips);
 
-public sealed record CreateTripRequest(DateTimeOffset DepartureTime, decimal Fare);
+public sealed record CreateTripRequest(
+    DateTimeOffset DepartureTime,
+    DateTimeOffset ExpectedArrival);
 
 public sealed record PassengerTripResponse(
     string TripId,
@@ -66,6 +73,7 @@ public sealed record PassengerTripResponse(
     string BusLevel,
     int SeatCapacity,
     DateTimeOffset DepartureTime,
+    DateTimeOffset ExpectedArrival,
     decimal Fare,
     int SeatsAvailable,
     IReadOnlyList<int> OccupiedSeats,
@@ -78,6 +86,7 @@ public sealed record ReservationResponse(
     string ReservationId,
     string TripId,
     int SeatNumber,
+    decimal TotalAmount,
     string Status,
     DateTimeOffset? ReservedUntil,
     string? TicketNumber);

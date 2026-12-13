@@ -25,12 +25,11 @@ var app = builder.Build();
 await new DatabaseBootstrapper(connectionString).InitializeAsync(CancellationToken.None);
 var signUpService = app.Services.GetRequiredService<PassengerSignUpService>();
 await signUpService.EnsurePassengerRoleAsync(CancellationToken.None);
-var demoPassword = Environment.GetEnvironmentVariable("BUSBOOKING_DEMO_PASSWORD");
+var demoPassword = Environment.GetEnvironmentVariable("BUSBOOKING_DEMO_PASSWORD") ?? "Password123!";
 if (!string.IsNullOrWhiteSpace(demoPassword))
 {
     await app.Services.GetRequiredService<DemoDataSeeder>()
         .SeedAsync(demoPassword, CancellationToken.None);
-    Environment.SetEnvironmentVariable("BUSBOOKING_DEMO_PASSWORD", null);
 }
 var mobileBookingService = app.Services.GetRequiredService<MobileBookingService>();
 var sessions = app.Services.GetRequiredService<UserSessionStore>();
@@ -100,7 +99,9 @@ app.MapPost("/api/auth/login", async (
             cancellationToken);
         if (user is null)
         {
-            return Results.Unauthorized();
+            return Results.Json(
+                new { message = "Invalid email or password. Please check your login credentials." },
+                statusCode: StatusCodes.Status401Unauthorized);
         }
 
         var session = sessions.Create(
@@ -136,7 +137,7 @@ app.MapGet("/api/driver/dashboard", async (
     var session = ApiAuthorization.GetSession(context, sessions);
     if (session is null)
     {
-        return Results.Unauthorized();
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
     if (!ApiAuthorization.HasRole(session, "Driver"))
@@ -170,7 +171,7 @@ app.MapPost("/api/driver/trips", async (
     var session = ApiAuthorization.GetSession(context, sessions);
     if (session is null)
     {
-        return Results.Unauthorized();
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
     if (!ApiAuthorization.HasRole(session, "Driver"))
@@ -202,15 +203,15 @@ app.MapPost("/api/driver/trips", async (
     }
 });
 
-app.MapDelete("/api/driver/trips/{tripId:guid}", async (
-    Guid tripId,
+app.MapDelete("/api/driver/trips/{tripId}", async (
+    string tripId,
     HttpContext context,
     CancellationToken cancellationToken) =>
 {
     var session = ApiAuthorization.GetSession(context, sessions);
     if (session is null)
     {
-        return Results.Unauthorized();
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
     if (!ApiAuthorization.HasRole(session, "Driver"))
@@ -218,9 +219,14 @@ app.MapDelete("/api/driver/trips/{tripId:guid}", async (
         return Results.StatusCode(StatusCodes.Status403Forbidden);
     }
 
+    if (!long.TryParse(tripId, out var parsedTripId))
+    {
+        return Results.BadRequest(new { message = "Invalid trip ID format." });
+    }
+
     try
     {
-        await mobileBookingService.DeleteTripAsync(session.UserId, tripId, cancellationToken);
+        await mobileBookingService.DeleteTripAsync(session.UserId, parsedTripId, cancellationToken);
         return Results.NoContent();
     }
     catch (BookingConflictException exception)
@@ -246,7 +252,7 @@ app.MapGet("/api/passenger/trips", async (
     var session = ApiAuthorization.GetSession(context, sessions);
     if (session is null)
     {
-        return Results.Unauthorized();
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
     if (!ApiAuthorization.HasRole(session, "Passenger"))
@@ -266,8 +272,8 @@ app.MapGet("/api/passenger/trips", async (
     }
 });
 
-app.MapPost("/api/passenger/trips/{tripId:guid}/reservations", async (
-    Guid tripId,
+app.MapPost("/api/passenger/trips/{tripId}/reservations", async (
+    string tripId,
     ReserveSeatRequest request,
     HttpContext context,
     CancellationToken cancellationToken) =>
@@ -275,7 +281,7 @@ app.MapPost("/api/passenger/trips/{tripId:guid}/reservations", async (
     var session = ApiAuthorization.GetSession(context, sessions);
     if (session is null)
     {
-        return Results.Unauthorized();
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
     if (!ApiAuthorization.HasRole(session, "Passenger"))
@@ -283,11 +289,16 @@ app.MapPost("/api/passenger/trips/{tripId:guid}/reservations", async (
         return Results.StatusCode(StatusCodes.Status403Forbidden);
     }
 
+    if (!long.TryParse(tripId, out var parsedTripId))
+    {
+        return Results.BadRequest(new { message = "Invalid trip ID format." });
+    }
+
     try
     {
         var reservation = await mobileBookingService.ReserveSeatAsync(
             session.UserId,
-            tripId,
+            parsedTripId,
             request.SeatNumber,
             cancellationToken);
         return Results.Created(
@@ -314,8 +325,8 @@ app.MapPost("/api/passenger/trips/{tripId:guid}/reservations", async (
     }
 });
 
-app.MapPost("/api/passenger/reservations/{reservationId:guid}/simulate-payment", async (
-    Guid reservationId,
+app.MapPost("/api/passenger/reservations/{reservationId}/simulate-payment", async (
+    string reservationId,
     SimulatePaymentRequest request,
     HttpContext context,
     CancellationToken cancellationToken) =>
@@ -323,7 +334,7 @@ app.MapPost("/api/passenger/reservations/{reservationId:guid}/simulate-payment",
     var session = ApiAuthorization.GetSession(context, sessions);
     if (session is null)
     {
-        return Results.Unauthorized();
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
     if (!ApiAuthorization.HasRole(session, "Passenger"))
@@ -331,11 +342,16 @@ app.MapPost("/api/passenger/reservations/{reservationId:guid}/simulate-payment",
         return Results.StatusCode(StatusCodes.Status403Forbidden);
     }
 
+    if (!long.TryParse(reservationId, out var parsedReservationId))
+    {
+        return Results.BadRequest(new { message = "Invalid reservation ID format." });
+    }
+
     try
     {
         var reservation = await mobileBookingService.SimulatePaymentAsync(
             session.UserId,
-            reservationId,
+            parsedReservationId,
             request.Succeeded,
             cancellationToken);
         return reservation.Status == "Expired"
@@ -366,7 +382,7 @@ app.MapGet("/api/profile", async (
     var session = ApiAuthorization.GetSession(context, sessions);
     if (session is null)
     {
-        return Results.Unauthorized();
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
     if (!ApiAuthorization.HasRole(session, "Driver") &&
@@ -401,7 +417,7 @@ app.MapPut("/api/profile", async (
     var session = ApiAuthorization.GetSession(context, sessions);
     if (session is null)
     {
-        return Results.Unauthorized();
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
     if (!ApiAuthorization.HasRole(session, "Driver") &&

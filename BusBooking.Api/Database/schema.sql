@@ -1,137 +1,205 @@
+IF OBJECT_ID('dbo.Roles', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Roles (
+        role_id smallint IDENTITY(1,1) NOT NULL CONSTRAINT PK_Roles PRIMARY KEY,
+        role_name varchar(30) NOT NULL CONSTRAINT UQ_Roles_Name UNIQUE,
+        description nvarchar(250) NULL
+    );
+END;
+GO
+
 IF NOT EXISTS (SELECT 1 FROM dbo.Roles WHERE role_name = 'Administrator')
-BEGIN
-    INSERT INTO dbo.Roles (role_name, description)
-    VALUES ('Administrator', N'Administrator account for system management.');
-END;
-
+    INSERT INTO dbo.Roles (role_name, description) VALUES ('Administrator', N'System Administrator');
 IF NOT EXISTS (SELECT 1 FROM dbo.Roles WHERE role_name = 'Passenger')
-BEGIN
-    INSERT INTO dbo.Roles (role_name, description)
-    VALUES ('Passenger', N'Passenger account for mobile ticket booking.');
-END;
-
+    INSERT INTO dbo.Roles (role_name, description) VALUES ('Passenger', N'Passenger user for booking tickets');
 IF NOT EXISTS (SELECT 1 FROM dbo.Roles WHERE role_name = 'Driver')
+    INSERT INTO dbo.Roles (role_name, description) VALUES ('Driver', N'Bus Driver account');
+GO
+
+IF OBJECT_ID('dbo.Users', 'U') IS NULL
 BEGIN
-    INSERT INTO dbo.Roles (role_name, description)
-    VALUES ('Driver', N'Driver account for assigned bus and route operations.');
+    CREATE TABLE dbo.Users (
+        user_id uniqueidentifier NOT NULL CONSTRAINT PK_Users PRIMARY KEY DEFAULT (newsequentialid()),
+        role_id smallint NOT NULL CONSTRAINT FK_Users_Roles FOREIGN KEY REFERENCES dbo.Roles(role_id),
+        full_name nvarchar(100) NOT NULL,
+        email varchar(254) NOT NULL CONSTRAINT UQ_Users_Email UNIQUE,
+        password_hash nvarchar(255) NOT NULL,
+        phone_number varchar(20) NOT NULL,
+        profile_image nvarchar(500) NULL,
+        account_status varchar(20) NOT NULL CONSTRAINT DF_Users_AccountStatus DEFAULT 'Active',
+        created_at datetime2(0) NOT NULL CONSTRAINT DF_Users_CreatedAt DEFAULT (sysutcdatetime()),
+        updated_at datetime2(0) NULL
+    );
 END;
+GO
+
+IF OBJECT_ID('dbo.Drivers', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Drivers (
+        driver_id uniqueidentifier NOT NULL CONSTRAINT PK_Drivers PRIMARY KEY DEFAULT (newsequentialid()),
+        user_id uniqueidentifier NOT NULL CONSTRAINT UQ_Drivers_User UNIQUE CONSTRAINT FK_Drivers_Users FOREIGN KEY REFERENCES dbo.Users(user_id),
+        driver_status varchar(20) NOT NULL CONSTRAINT DF_Drivers_DriverStatus DEFAULT 'Active',
+        assigned_at datetime2(0) NULL
+    );
+END;
+GO
+
+IF OBJECT_ID('dbo.BusLevels', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BusLevels (
+        bus_level_id smallint IDENTITY(1,1) NOT NULL CONSTRAINT PK_BusLevels PRIMARY KEY,
+        level_name varchar(30) NOT NULL CONSTRAINT UQ_BusLevels_Name UNIQUE,
+        description nvarchar(500) NULL
+    );
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM dbo.BusLevels WHERE level_name = 'Economy')
+    INSERT INTO dbo.BusLevels (level_name, description) VALUES ('Economy', N'Standard economy bus seating');
+IF NOT EXISTS (SELECT 1 FROM dbo.BusLevels WHERE level_name = 'Standard')
+    INSERT INTO dbo.BusLevels (level_name, description) VALUES ('Standard', N'Comfortable standard bus seating');
+IF NOT EXISTS (SELECT 1 FROM dbo.BusLevels WHERE level_name = 'Premium')
+    INSERT INTO dbo.BusLevels (level_name, description) VALUES ('Premium', N'Luxury premium bus seating with AC');
+GO
 
 IF OBJECT_ID('dbo.Buses', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Buses (
-        bus_id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_Buses PRIMARY KEY,
-        bus_name nvarchar(100) NOT NULL,
-        model nvarchar(100) NOT NULL,
-        bus_level nvarchar(30) NOT NULL,
-        seat_capacity int NOT NULL,
-        status varchar(20) NOT NULL CONSTRAINT DF_Buses_Status DEFAULT 'Active',
-        CONSTRAINT CK_Buses_SeatCapacity CHECK (seat_capacity BETWEEN 1 AND 100)
+        bus_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_Buses PRIMARY KEY,
+        bus_level_id smallint NOT NULL CONSTRAINT FK_Buses_BusLevels FOREIGN KEY REFERENCES dbo.BusLevels(bus_level_id),
+        plate_number varchar(20) NOT NULL CONSTRAINT UQ_Buses_Plate UNIQUE,
+        bus_name nvarchar(100) NULL,
+        bus_model varchar(50) NULL,
+        manufacturer varchar(50) NULL,
+        manufacturer_year smallint NULL,
+        bus_type varchar(50) NULL,
+        status varchar(20) NOT NULL CONSTRAINT DF_Buses_Status DEFAULT 'Available',
+        created_at datetime2(0) NOT NULL CONSTRAINT DF_Buses_CreatedAt DEFAULT (sysutcdatetime()),
+        seat_capacity int NOT NULL CONSTRAINT DF_Buses_SeatCapacity DEFAULT (1),
+        license_number varchar(50) NULL,
+        license_expiry date NULL,
+        driver_id uniqueidentifier NULL CONSTRAINT FK_Buses_Drivers FOREIGN KEY REFERENCES dbo.Drivers(driver_id)
     );
 END;
+GO
 
 IF OBJECT_ID('dbo.Routes', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Routes (
-        route_id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_Routes PRIMARY KEY,
+        route_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_Routes PRIMARY KEY,
+        route_name nvarchar(100) NOT NULL,
         origin nvarchar(100) NOT NULL,
         destination nvarchar(100) NOT NULL,
-        distance_km decimal(8,2) NOT NULL,
-        estimated_duration_minutes int NOT NULL,
-        base_price decimal(10,2) NOT NULL,
-        CONSTRAINT CK_Routes_Distance CHECK (distance_km > 0),
-        CONSTRAINT CK_Routes_Duration CHECK (estimated_duration_minutes > 0),
-        CONSTRAINT CK_Routes_BasePrice CHECK (base_price >= 0),
-        CONSTRAINT CK_Routes_DifferentEndpoints CHECK (origin <> destination),
-        CONSTRAINT UQ_Routes_OriginDestination UNIQUE (origin, destination)
+        distance_km decimal(10,2) NULL,
+        estimated_duration_minutes int NULL,
+        description nvarchar(max) NULL,
+        created_at datetime2(0) NOT NULL CONSTRAINT DF_Routes_CreatedAt DEFAULT (sysutcdatetime())
     );
 END;
+GO
 
 IF OBJECT_ID('dbo.DriverAssignments', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.DriverAssignments (
-        driver_id uniqueidentifier NOT NULL CONSTRAINT PK_DriverAssignments PRIMARY KEY,
-        bus_id int NOT NULL CONSTRAINT UQ_DriverAssignments_Bus UNIQUE,
-        route_id int NOT NULL CONSTRAINT UQ_DriverAssignments_Route UNIQUE,
-        assigned_at datetime2(0) NOT NULL CONSTRAINT DF_DriverAssignments_AssignedAt DEFAULT SYSUTCDATETIME(),
-        CONSTRAINT FK_DriverAssignments_Users FOREIGN KEY (driver_id) REFERENCES dbo.Users(user_id),
-        CONSTRAINT FK_DriverAssignments_Buses FOREIGN KEY (bus_id) REFERENCES dbo.Buses(bus_id),
-        CONSTRAINT FK_DriverAssignments_Routes FOREIGN KEY (route_id) REFERENCES dbo.Routes(route_id)
+        assignment_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_DriverAssignments PRIMARY KEY,
+        driver_id uniqueidentifier NOT NULL CONSTRAINT UQ_DriverAssignments_Driver UNIQUE CONSTRAINT FK_DriverAssignments_Drivers FOREIGN KEY REFERENCES dbo.Drivers(driver_id),
+        bus_id bigint NOT NULL CONSTRAINT UQ_DriverAssignments_Bus UNIQUE CONSTRAINT FK_DriverAssignments_Buses FOREIGN KEY REFERENCES dbo.Buses(bus_id),
+        route_id bigint NOT NULL CONSTRAINT FK_DriverAssignments_Routes FOREIGN KEY REFERENCES dbo.Routes(route_id),
+        price_per_seat decimal(10,2) NOT NULL CONSTRAINT CK_DriverAssignments_Price CHECK (price_per_seat > 0),
+        assigned_at datetime2(0) NOT NULL CONSTRAINT DF_DriverAssignments_AssignedAt DEFAULT (sysutcdatetime()),
+        CONSTRAINT UQ_DriverAssignments_DriverBusRoute UNIQUE (driver_id, bus_id, route_id)
     );
 END;
+GO
 
 IF OBJECT_ID('dbo.Trips', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Trips (
-        trip_id uniqueidentifier NOT NULL CONSTRAINT PK_Trips PRIMARY KEY,
-        driver_id uniqueidentifier NOT NULL,
-        bus_id int NOT NULL,
-        route_id int NOT NULL,
+        trip_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_Trips PRIMARY KEY,
+        route_id bigint NOT NULL CONSTRAINT FK_Trips_Routes FOREIGN KEY REFERENCES dbo.Routes(route_id),
+        bus_id bigint NOT NULL CONSTRAINT FK_Trips_Buses FOREIGN KEY REFERENCES dbo.Buses(bus_id),
+        driver_id uniqueidentifier NOT NULL CONSTRAINT FK_Trips_Drivers FOREIGN KEY REFERENCES dbo.Drivers(driver_id),
+        created_by uniqueidentifier NOT NULL CONSTRAINT FK_Trips_Users FOREIGN KEY REFERENCES dbo.Users(user_id),
         departure_time datetime2(0) NOT NULL,
-        fare decimal(10,2) NOT NULL,
-        status varchar(20) NOT NULL CONSTRAINT DF_Trips_Status DEFAULT 'Scheduled',
-        created_at datetime2(0) NOT NULL CONSTRAINT DF_Trips_CreatedAt DEFAULT SYSUTCDATETIME(),
-        CONSTRAINT CK_Trips_Fare CHECK (fare >= 0),
-        CONSTRAINT CK_Trips_Status CHECK (status IN ('Scheduled', 'Cancelled', 'Completed')),
-        CONSTRAINT FK_Trips_DriverAssignments FOREIGN KEY (driver_id) REFERENCES dbo.DriverAssignments(driver_id),
-        CONSTRAINT FK_Trips_Buses FOREIGN KEY (bus_id) REFERENCES dbo.Buses(bus_id),
-        CONSTRAINT FK_Trips_Routes FOREIGN KEY (route_id) REFERENCES dbo.Routes(route_id)
+        expected_arrival datetime2(0) NOT NULL,
+        actual_departure datetime2(0) NULL,
+        actual_arrival datetime2(0) NULL,
+        trip_status varchar(20) NOT NULL CONSTRAINT DF_Trips_Status DEFAULT 'Scheduled',
+        created_at datetime2(0) NOT NULL CONSTRAINT DF_Trips_CreatedAt DEFAULT (sysutcdatetime()),
+        updated_at datetime2(0) NULL,
+        CONSTRAINT UQ_Trips_Trip_Bus UNIQUE (trip_id, bus_id),
+        CONSTRAINT FK_Trips_DriverAssignment FOREIGN KEY (driver_id, bus_id, route_id) REFERENCES dbo.DriverAssignments(driver_id, bus_id, route_id)
     );
 END;
+GO
 
-IF OBJECT_ID('dbo.SeatReservations', 'U') IS NULL
+IF OBJECT_ID('dbo.TripSeats', 'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.SeatReservations (
-        reservation_id uniqueidentifier NOT NULL CONSTRAINT PK_SeatReservations PRIMARY KEY,
-        trip_id uniqueidentifier NOT NULL,
-        passenger_id uniqueidentifier NOT NULL,
-        seat_number int NOT NULL,
-        status varchar(20) NOT NULL,
-        reserved_until datetime2(0) NULL,
-        created_at datetime2(0) NOT NULL CONSTRAINT DF_SeatReservations_CreatedAt DEFAULT SYSUTCDATETIME(),
-        updated_at datetime2(0) NOT NULL CONSTRAINT DF_SeatReservations_UpdatedAt DEFAULT SYSUTCDATETIME(),
-        CONSTRAINT CK_SeatReservations_Seat CHECK (seat_number > 0),
-        CONSTRAINT CK_SeatReservations_Status CHECK (status IN ('PendingPayment', 'Paid', 'Cancelled', 'Expired')),
-        CONSTRAINT FK_SeatReservations_Trips FOREIGN KEY (trip_id) REFERENCES dbo.Trips(trip_id),
-        CONSTRAINT FK_SeatReservations_Passengers FOREIGN KEY (passenger_id) REFERENCES dbo.Users(user_id)
+    CREATE TABLE dbo.TripSeats (
+        trip_seat_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_TripSeats PRIMARY KEY,
+        trip_id bigint NOT NULL CONSTRAINT FK_TripSeats_Trips FOREIGN KEY REFERENCES dbo.Trips(trip_id),
+        seat_status varchar(20) NOT NULL CONSTRAINT DF_TripSeats_Status DEFAULT 'Available',
+        hold_expires_at datetime2(0) NULL,
+        seat_number varchar(10) NOT NULL,
+        CONSTRAINT UQ_TripSeats_Trip_SeatNumber UNIQUE (trip_id, seat_number)
     );
 END;
+GO
 
-IF OBJECT_ID('dbo.SeatOccupancies', 'U') IS NULL
+IF OBJECT_ID('dbo.Bookings', 'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.SeatOccupancies (
-        trip_id uniqueidentifier NOT NULL,
-        seat_number int NOT NULL,
-        reservation_id uniqueidentifier NOT NULL CONSTRAINT UQ_SeatOccupancies_Reservation UNIQUE,
-        occupancy_status varchar(10) NOT NULL,
-        reserved_until datetime2(0) NULL,
-        CONSTRAINT PK_SeatOccupancies PRIMARY KEY (trip_id, seat_number),
-        CONSTRAINT CK_SeatOccupancies_Status CHECK (occupancy_status IN ('Held', 'Sold')),
-        CONSTRAINT FK_SeatOccupancies_Trips FOREIGN KEY (trip_id) REFERENCES dbo.Trips(trip_id),
-        CONSTRAINT FK_SeatOccupancies_Reservations FOREIGN KEY (reservation_id) REFERENCES dbo.SeatReservations(reservation_id)
+    CREATE TABLE dbo.Bookings (
+        booking_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_Bookings PRIMARY KEY,
+        booking_reference varchar(30) NOT NULL CONSTRAINT UQ_Bookings_Reference UNIQUE,
+        passenger_id uniqueidentifier NOT NULL CONSTRAINT FK_Bookings_Passengers FOREIGN KEY REFERENCES dbo.Users(user_id),
+        trip_id bigint NOT NULL CONSTRAINT FK_Bookings_Trips FOREIGN KEY REFERENCES dbo.Trips(trip_id),
+        booking_status varchar(20) NOT NULL CONSTRAINT DF_Bookings_Status DEFAULT 'Pending',
+        total_amount decimal(10,2) NOT NULL,
+        booked_at datetime2(0) NOT NULL CONSTRAINT DF_Bookings_BookedAt DEFAULT (sysutcdatetime()),
+        updated_at datetime2(0) NULL
     );
 END;
+GO
+
+IF OBJECT_ID('dbo.BookingSeats', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BookingSeats (
+        booking_seat_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_BookingSeats PRIMARY KEY,
+        booking_id bigint NOT NULL CONSTRAINT FK_BookingSeats_Bookings FOREIGN KEY REFERENCES dbo.Bookings(booking_id),
+        trip_seat_id bigint NOT NULL CONSTRAINT FK_BookingSeats_TripSeats FOREIGN KEY REFERENCES dbo.TripSeats(trip_seat_id),
+        seat_price decimal(10,2) NOT NULL,
+        booking_seat_status varchar(20) NOT NULL CONSTRAINT DF_BookingSeats_Status DEFAULT 'Reserved',
+        created_at datetime2(0) NOT NULL CONSTRAINT DF_BookingSeats_CreatedAt DEFAULT (sysutcdatetime())
+    );
+END;
+GO
+
+IF OBJECT_ID('dbo.Payments', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Payments (
+        payment_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_Payments PRIMARY KEY,
+        booking_id bigint NOT NULL CONSTRAINT FK_Payments_Bookings FOREIGN KEY REFERENCES dbo.Bookings(booking_id),
+        payment_provider varchar(30) NOT NULL,
+        transaction_reference varchar(100) NULL,
+        amount decimal(10,2) NOT NULL,
+        currency varchar(10) NOT NULL CONSTRAINT DF_Payments_Currency DEFAULT 'ETB',
+        payment_status varchar(20) NOT NULL CONSTRAINT DF_Payments_Status DEFAULT 'Pending',
+        paid_at datetime2(0) NULL,
+        created_at datetime2(0) NOT NULL CONSTRAINT DF_Payments_CreatedAt DEFAULT (sysutcdatetime())
+    );
+END;
+GO
 
 IF OBJECT_ID('dbo.Tickets', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Tickets (
-        ticket_id uniqueidentifier NOT NULL CONSTRAINT PK_Tickets PRIMARY KEY,
-        reservation_id uniqueidentifier NOT NULL CONSTRAINT UQ_Tickets_Reservation UNIQUE,
-        ticket_number varchar(40) NOT NULL CONSTRAINT UQ_Tickets_Number UNIQUE,
-        issued_at datetime2(0) NOT NULL CONSTRAINT DF_Tickets_IssuedAt DEFAULT SYSUTCDATETIME(),
-        CONSTRAINT FK_Tickets_Reservations FOREIGN KEY (reservation_id) REFERENCES dbo.SeatReservations(reservation_id)
+        ticket_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_Tickets PRIMARY KEY,
+        booking_seat_id bigint NOT NULL CONSTRAINT UQ_Tickets_BookingSeat UNIQUE CONSTRAINT FK_Tickets_BookingSeats FOREIGN KEY REFERENCES dbo.BookingSeats(booking_seat_id),
+        ticket_number varchar(30) NOT NULL CONSTRAINT UQ_Tickets_Number UNIQUE,
+        qr_code_token uniqueidentifier NOT NULL CONSTRAINT DF_Tickets_QRToken DEFAULT (newid()),
+        ticket_status varchar(20) NOT NULL CONSTRAINT DF_Tickets_Status DEFAULT 'Issued',
+        issued_at datetime2(0) NOT NULL CONSTRAINT DF_Tickets_IssuedAt DEFAULT (sysutcdatetime()),
+        used_at datetime2(0) NULL
     );
 END;
-
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Trips') AND name = 'IX_Trips_ActiveDeparture')
-BEGIN
-    CREATE INDEX IX_Trips_ActiveDeparture
-        ON dbo.Trips (status, departure_time)
-        INCLUDE (driver_id, bus_id, route_id, fare);
-END;
-
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.SeatReservations') AND name = 'IX_SeatReservations_TripStatus')
-BEGIN
-    CREATE INDEX IX_SeatReservations_TripStatus
-        ON dbo.SeatReservations (trip_id, status, reserved_until)
-        INCLUDE (passenger_id, seat_number);
-END;
+GO

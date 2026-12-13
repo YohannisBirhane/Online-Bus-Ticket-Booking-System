@@ -17,6 +17,7 @@
         android:paddingEnd="20dp"
         android:paddingBottom="32dp">
 
+        <!-- Top Bar -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -27,7 +28,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="@string/passenger_dashboard_title"
+                android:text="Passenger Dashboard"
                 android:textColor="@color/ink"
                 android:textSize="24sp"
                 android:textStyle="bold" />
@@ -46,15 +47,41 @@
             android:id="@+id/tvPassengerGreeting"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="4dp"
             android:textColor="@color/ink_muted"
             android:textSize="15sp" />
 
+        <!-- Route Selection / Filter -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/active_trips_title"
+            android:layout_marginTop="20dp"
+            android:text="Select Trip Route (Starting from Debre Berhan)"
+            android:textColor="@color/ink"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="Filter by Route">
+
+            <AutoCompleteTextView
+                android:id="@+id/actvRouteFilter"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="none"
+                android:text="All Routes" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- Trips List -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Available Trips"
             android:textColor="@color/ink"
             android:textSize="20sp"
             android:textStyle="bold" />
@@ -83,6 +110,7 @@
             android:layout_height="wrap_content"
             android:orientation="vertical" />
 
+        <!-- Profile Section -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
