@@ -52,6 +52,7 @@ namespace Bus_Ticket_mgmt.Forms
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
 
+            InitializeDriverManagement();
             InitializeCustomUI();
             SetupEvents();
             SetupUserManagementEvents();
@@ -59,6 +60,7 @@ namespace Bus_Ticket_mgmt.Forms
             SetupRouteManagementEvents();
             SetupBookingManagementEvents();
             SetupTicketManagementEvents();
+            SetupDriverManagementEvents();
 
             InitializeTripManagement();
             InitializePaymentManagement();
@@ -72,6 +74,7 @@ namespace Bus_Ticket_mgmt.Forms
                 PopulateRoutesList();
                 PopulateBookingsList();
                 PopulateTicketsList();
+                PopulateDriversList();
             }));
         }
 
@@ -150,7 +153,7 @@ namespace Bus_Ticket_mgmt.Forms
             Button[] navButtonsList = new[]
             {
                 btnNavDashboard, btnNavUsers, btnNavBuses, btnNavRoutes, btnNavTrips,
-                btnNavBookings, btnNavTickets, btnNavPayments,
+                btnNavDrivers, btnNavTickets, btnNavPayments,
                 btnNavSettings
             };
 
@@ -177,7 +180,7 @@ namespace Bus_Ticket_mgmt.Forms
             btnNavBuses.Text = "🚌   Buses";
             btnNavRoutes.Text = "🗺️   Routes";
             btnNavTrips.Text = "📅   Trip Schedules";
-            btnNavBookings.Text = "📋   Bookings";
+            btnNavDrivers.Text = "🧑‍✈️   Driver Management";
             btnNavTickets.Text = "🎫   Tickets";
             btnNavPayments.Text = "💳   Payments";
             btnNavSettings.Text = "⚙️   Settings";
@@ -189,7 +192,7 @@ namespace Bus_Ticket_mgmt.Forms
             SetupSidebarButton(btnNavBuses);
             SetupSidebarButton(btnNavRoutes);
             SetupSidebarButton(btnNavTrips);
-            SetupSidebarButton(btnNavBookings);
+            SetupSidebarButton(btnNavDrivers);
             SetupSidebarButton(btnNavTickets);
             SetupSidebarButton(btnNavPayments);
             SetupSidebarButton(btnNavSettings);
@@ -232,7 +235,7 @@ namespace Bus_Ticket_mgmt.Forms
             btnNavBuses.Click += (s, e) => ShowBusManagementView();
             btnNavRoutes.Click += (s, e) => ShowRouteManagementView();
             btnNavTrips.Click += (s, e) => ShowTripManagementView();
-            btnNavBookings.Click += (s, e) => ShowBookingManagementView();
+            btnNavDrivers.Click += (s, e) => ShowDriverManagementView();
             btnNavTickets.Click += (s, e) => ShowTicketManagementView();
             btnNavPayments.Click += (s, e) => ShowPaymentManagementView();
             btnNavSettings.Click += (s, e) => ShowSettingsManagementView();
@@ -243,7 +246,7 @@ namespace Bus_Ticket_mgmt.Forms
             Button[] allNavButtons = new[]
             {
                 btnNavDashboard, btnNavUsers, btnNavBuses, btnNavRoutes, btnNavTrips,
-                btnNavBookings, btnNavTickets, btnNavPayments,
+                btnNavDrivers, btnNavTickets, btnNavPayments,
                 btnNavSettings
             };
 
@@ -278,6 +281,7 @@ namespace Bus_Ticket_mgmt.Forms
             panelRouteManagement.Visible = false;
             panelBookingManagement.Visible = false;
             panelTicketManagement.Visible = false;
+            if (panelDriverManagement != null) panelDriverManagement.Visible = false;
 
             if (panelTripManagement != null) panelTripManagement.Visible = false;
             if (panelPaymentManagement != null) panelPaymentManagement.Visible = false;
@@ -335,7 +339,6 @@ namespace Bus_Ticket_mgmt.Forms
             HideAllPanels();
             panelBookingManagement.Visible = true;
             panelBookingManagement.BringToFront();
-            SetActiveSidebarButton(btnNavBookings);
             lblPageHeading.Text = "Booking & Reservation Management";
             if (lblPageSubHeading != null) lblPageSubHeading.Text = "Manage passenger reservations, confirm booking references, and handle cancellations.";
             PopulateBookingsList();
@@ -1933,7 +1936,7 @@ namespace Bus_Ticket_mgmt.Forms
             Button[] navButtons = new[]
             {
                 btnNavDashboard, btnNavUsers, btnNavBuses, btnNavRoutes, btnNavTrips,
-                btnNavBookings, btnNavTickets, btnNavPayments,
+                btnNavDrivers, btnNavTickets, btnNavPayments,
                 btnNavSettings
             };
 
@@ -2120,11 +2123,6 @@ namespace Bus_Ticket_mgmt.Forms
         }
 
         private void btnNavBuses_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void btnNavBookings_Click(object sender, EventArgs e)
         {
 
         }

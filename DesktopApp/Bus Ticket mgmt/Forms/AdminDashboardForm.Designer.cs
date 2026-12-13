@@ -27,7 +27,6 @@ namespace Bus_Ticket_mgmt.Forms
         private Button btnNavBuses;
         private Button btnNavRoutes;
         private Button btnNavTrips;
-        private Button btnNavBookings;
         private Button btnNavTickets;
         private Button btnNavPayments;
         private Button btnNavSettings;
@@ -340,7 +339,6 @@ namespace Bus_Ticket_mgmt.Forms
             btnNavSettings = new Button();
             btnNavPayments = new Button();
             btnNavTickets = new Button();
-            btnNavBookings = new Button();
             btnNavTrips = new Button();
             btnNavRoutes = new Button();
             btnNavBuses = new Button();
@@ -768,7 +766,6 @@ namespace Bus_Ticket_mgmt.Forms
             panelSidebar.Controls.Add(btnNavSettings);
             panelSidebar.Controls.Add(btnNavPayments);
             panelSidebar.Controls.Add(btnNavTickets);
-            panelSidebar.Controls.Add(btnNavBookings);
             panelSidebar.Controls.Add(btnNavTrips);
             panelSidebar.Controls.Add(btnNavRoutes);
             panelSidebar.Controls.Add(btnNavBuses);
@@ -853,24 +850,6 @@ namespace Bus_Ticket_mgmt.Forms
             btnNavTickets.Text = "🎫   Tickets";
             btnNavTickets.TextAlign = ContentAlignment.MiddleLeft;
             btnNavTickets.UseVisualStyleBackColor = false;
-            // 
-            // btnNavBookings
-            // 
-            btnNavBookings.BackColor = Color.White;
-            btnNavBookings.FlatAppearance.BorderColor = Color.FromArgb(148, 163, 184);
-            btnNavBookings.FlatAppearance.BorderSize = 2;
-            btnNavBookings.FlatStyle = FlatStyle.Flat;
-            btnNavBookings.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-            btnNavBookings.ForeColor = Color.FromArgb(30, 41, 59);
-            btnNavBookings.Location = new Point(14, 472);
-            btnNavBookings.Margin = new Padding(4, 5, 4, 5);
-            btnNavBookings.Name = "btnNavBookings";
-            btnNavBookings.Padding = new Padding(20, 0, 0, 0);
-            btnNavBookings.Size = new Size(340, 121);
-            btnNavBookings.TabIndex = 6;
-            btnNavBookings.Text = "📋   Bookings";
-            btnNavBookings.TextAlign = ContentAlignment.MiddleLeft;
-            btnNavBookings.UseVisualStyleBackColor = false;
             // 
             // btnNavTrips
             // 
