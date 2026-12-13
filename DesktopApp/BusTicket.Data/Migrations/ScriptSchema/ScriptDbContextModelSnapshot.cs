@@ -381,11 +381,27 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         .HasDefaultValue("Active")
                         .HasColumnName("driver_status");
 
+                    b.Property<string>("LicenseCategory")
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("license_category");
+
+                    b.Property<string>("LicenseNumber")
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("license_number");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("user_id");
 
                     b.HasKey("DriverId");
+
+                    b.HasIndex(new[] { "LicenseNumber" }, "UQ_Drivers_LicenseNumber")
+                        .IsUnique()
+                        .HasFilter("[license_number] IS NOT NULL");
 
                     b.HasIndex(new[] { "UserId" }, "UQ_Drivers_User")
                         .IsUnique();
@@ -1010,11 +1026,21 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         .HasColumnType("datetime2(0)")
                         .HasColumnName("updated_at");
 
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(254)")
+                        .HasColumnName("username");
+
                     b.HasKey("UserId");
 
                     b.HasIndex("RoleId");
 
                     b.HasIndex(new[] { "Email" }, "UQ_Users_Email")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "Username" }, "UQ_Users_Username")
                         .IsUnique();
 
                     b.ToTable("Users", null, t =>
