@@ -775,7 +775,9 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
         if (Guid.TryParse(value, out var id))
             return await query.FirstOrDefaultAsync(driver => driver.DriverId == id || driver.UserId == id, cancellationToken);
         return await query.FirstOrDefaultAsync(driver =>
-            driver.User.Email == value || driver.User.FullName == value,
+            driver.User.Email == value ||
+            driver.User.Username == value ||
+            driver.User.FullName == value,
             cancellationToken);
     }
 
@@ -882,7 +884,7 @@ public sealed class DesktopDataService(ScriptDbContext context) : IDesktopDataSe
         Destination = trip.Route.Destination,
         BusPlateNumber = trip.Bus.PlateNumber,
         DriverName = trip.Driver.User.FullName,
-        DriverUsername = trip.Driver.User.Email,
+        DriverUsername = trip.Driver.User.Username,
         DepartureDate = trip.DepartureTime.Date,
         DepartureTime = trip.DepartureTime.ToString("HH:mm"),
         EstimatedArrival = trip.ExpectedArrival.ToString("HH:mm"),
