@@ -59,10 +59,10 @@ namespace Bus_Ticket_mgmt.Forms
             var metricsBar = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 104,
+                Height = 108,
                 ColumnCount = 4,
                 RowCount = 1,
-                Padding = new Padding(20, 10, 20, 6),
+                Padding = new Padding(16, 12, 16, 4),
                 BackColor = Color.FromArgb(248, 250, 252)
             };
             for (int i = 0; i < 4; i++)
@@ -250,9 +250,9 @@ namespace Bus_Ticket_mgmt.Forms
             var header = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 64,
+                Height = 76,
                 BackColor = Color.White,
-                Padding = new Padding(24, 10, 24, 10)
+                Padding = new Padding(24, 14, 24, 12)
             };
             header.Paint += (s, e) =>
             {
@@ -260,57 +260,72 @@ namespace Bus_Ticket_mgmt.Forms
                 e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
             };
 
-            var titleStack = new Panel { Dock = DockStyle.Left, Width = 520, BackColor = Color.White };
-            titleStack.Controls.Add(new Label
+            var titleStack = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
+            var lblTitle = new Label
             {
                 Text = titleText,
-                Font = new Font("Segoe UI", 15f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 15.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(0, 0),
-                AutoSize = true
-            });
-            titleStack.Controls.Add(new Label
+                Dock = DockStyle.Top,
+                Height = 30,
+                AutoEllipsis = true
+            };
+            var lblSub = new Label
             {
                 Text = subtitleText,
-                Font = new Font("Segoe UI", 9f),
+                Font = new Font("Segoe UI", 9.5f),
                 ForeColor = Color.FromArgb(100, 116, 139),
-                Location = new Point(0, 28),
-                AutoSize = true
-            });
-
-            var actionFlow = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Right,
-                Width = Math.Max(140, actions.Length * 155),
-                FlowDirection = FlowDirection.RightToLeft,
-                WrapContents = false,
-                Padding = new Padding(0, 4, 0, 0),
-                BackColor = Color.White
+                Dock = DockStyle.Top,
+                Height = 20,
+                AutoEllipsis = true
             };
+            titleStack.Controls.Add(lblSub);
+            titleStack.Controls.Add(lblTitle);
+            header.Controls.Add(titleStack);
 
-            for (int i = 0; i < actions.Length; i++)
+            if (actions.Length > 0)
             {
-                bool primary = i == 0;
-                var (text, handler) = actions[i];
-                var btn = new Button
+                var actionFlow = new FlowLayoutPanel
                 {
-                    Text = text,
-                    Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                    ForeColor = primary ? Color.White : Color.FromArgb(15, 23, 42),
-                    BackColor = primary ? Color.FromArgb(15, 23, 42) : Color.FromArgb(241, 245, 249),
-                    FlatStyle = FlatStyle.Flat,
-                    Size = new Size(142, 36),
-                    Margin = new Padding(8, 0, 0, 0),
-                    Cursor = Cursors.Hand
+                    Dock = DockStyle.Right,
+                    AutoSize = true,
+                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                    WrapContents = false,
+                    Padding = new Padding(12, 4, 0, 0),
+                    BackColor = Color.White
                 };
-                if (primary) btn.FlatAppearance.BorderSize = 0;
-                else btn.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-                btn.Click += handler;
-                actionFlow.Controls.Add(btn);
+
+                for (int i = 0; i < actions.Length; i++)
+                {
+                    bool primary = i == 0;
+                    var (text, handler) = actions[i];
+                    var btn = new Button
+                    {
+                        Text = text,
+                        Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                        ForeColor = primary ? Color.White : Color.FromArgb(15, 23, 42),
+                        BackColor = primary ? Color.FromArgb(15, 23, 42) : Color.FromArgb(241, 245, 249),
+                        FlatStyle = FlatStyle.Flat,
+                        AutoSize = true,
+                        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                        MinimumSize = new Size(115, 38),
+                        Padding = new Padding(14, 0, 14, 0),
+                        Margin = new Padding(10, 0, 0, 0),
+                        Cursor = Cursors.Hand
+                    };
+                    if (primary) btn.FlatAppearance.BorderSize = 0;
+                    else
+                    {
+                        btn.FlatAppearance.BorderSize = 1;
+                        btn.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+                    }
+                    btn.Click += handler;
+                    actionFlow.Controls.Add(btn);
+                }
+
+                header.Controls.Add(actionFlow);
             }
 
-            header.Controls.Add(titleStack);
-            header.Controls.Add(actionFlow);
             return header;
         }
 
@@ -324,8 +339,8 @@ namespace Bus_Ticket_mgmt.Forms
             {
                 Dock = DockStyle.Fill,
                 BackColor = Color.White,
-                Margin = new Padding(4, 0, 4, 0),
-                Padding = new Padding(14, 10, 10, 8)
+                Margin = new Padding(6, 0, 6, 0),
+                Padding = new Padding(16, 10, 12, 8)
             };
             card.Paint += (s, e) =>
             {
@@ -346,29 +361,32 @@ namespace Bus_Ticket_mgmt.Forms
                 Text = title,
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(100, 116, 139),
-                Location = new Point(14, 8),
-                AutoSize = true
+                Dock = DockStyle.Top,
+                Height = 20,
+                AutoEllipsis = true
             };
             var lblValue = new Label
             {
                 Text = initialValue,
-                Font = new Font("Segoe UI", 14.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 16f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(14, 28),
-                AutoSize = true
+                Dock = DockStyle.Top,
+                Height = 34,
+                AutoEllipsis = true
             };
             var lblSub = new Label
             {
                 Text = subtitle,
-                Font = new Font("Segoe UI", 8f),
+                Font = new Font("Segoe UI", 8.5f),
                 ForeColor = Color.FromArgb(100, 116, 139),
-                Location = new Point(14, 58),
-                AutoSize = true
+                Dock = DockStyle.Top,
+                Height = 20,
+                AutoEllipsis = true
             };
 
-            card.Controls.Add(lblTitle);
-            card.Controls.Add(lblValue);
             card.Controls.Add(lblSub);
+            card.Controls.Add(lblValue);
+            card.Controls.Add(lblTitle);
             return (card, lblValue, lblSub);
         }
 
@@ -382,7 +400,7 @@ namespace Bus_Ticket_mgmt.Forms
                 GridLines = true,
                 HideSelection = false,
                 MultiSelect = false,
-                Font = new Font("Segoe UI", 9f),
+                Font = new Font("Segoe UI", 9.5f),
                 BackColor = Color.White,
                 BorderStyle = BorderStyle.None
             };
@@ -400,31 +418,50 @@ namespace Bus_Ticket_mgmt.Forms
                 Dock = DockStyle.Fill,
                 BackColor = Color.White,
                 Margin = new Padding(6),
-                Padding = new Padding(12)
+                Padding = new Padding(14)
+            };
+            card.Paint += (_, e) =>
+            {
+                using var border = new Pen(Color.FromArgb(226, 232, 240), 1);
+                e.Graphics.DrawRectangle(border, 0, 0, card.Width - 1, card.Height - 1);
             };
 
-            var topBar = new Panel { Dock = DockStyle.Top, Height = 36, BackColor = Color.White };
-            topBar.Controls.Add(new Label
+            var topBar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 42,
+                Padding = new Padding(0, 0, 0, 8),
+                BackColor = Color.White
+            };
+            topBar.Paint += (_, e) =>
+            {
+                using var divider = new Pen(Color.FromArgb(241, 245, 249), 1);
+                e.Graphics.DrawLine(divider, 0, topBar.Height - 1, topBar.Width, topBar.Height - 1);
+            };
+
+            var titleLbl = new Label
             {
                 Text = title,
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                Dock = DockStyle.Left,
-                AutoSize = true
-            });
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
+                AutoEllipsis = true
+            };
             var linkBtn = new Button
             {
                 Text = actionText,
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(13, 94, 234),
                 BackColor = Color.FromArgb(239, 246, 255),
                 FlatStyle = FlatStyle.Flat,
-                Size = new Size(110, 28),
+                Size = new Size(124, 32),
                 Dock = DockStyle.Right,
                 Cursor = Cursors.Hand
             };
             linkBtn.FlatAppearance.BorderSize = 0;
             linkBtn.Click += onAction;
+            topBar.Controls.Add(titleLbl);
             topBar.Controls.Add(linkBtn);
 
             card.Controls.Add(body);

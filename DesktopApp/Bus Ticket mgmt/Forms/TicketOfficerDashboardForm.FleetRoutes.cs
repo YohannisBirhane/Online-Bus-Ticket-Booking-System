@@ -107,12 +107,21 @@ namespace Bus_Ticket_mgmt.Forms
 
             // Left: Scheduled trips list + filter
             var leftPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(10), Margin = new Padding(0, 0, 8, 0) };
-            var filterBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = false, BackColor = Color.White };
+            var filterBar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                Padding = new Padding(0, 0, 0, 6),
+                BackColor = Color.White
+            };
 
             txtSearchOfficerTrips = new TextBox
             {
-                Width = 220,
+                Width = 210,
                 Font = new Font("Segoe UI", 9.5f),
+                Margin = new Padding(0, 3, 10, 3),
                 PlaceholderText = "Search route, city, bus..."
             };
             txtSearchOfficerTrips.TextChanged += (_, _) => BindOfficerTrips();
@@ -122,7 +131,7 @@ namespace Bus_Ticket_mgmt.Forms
                 Text = "Date:",
                 Font = new Font("Segoe UI", 9f),
                 AutoSize = true,
-                Margin = new Padding(8, 5, 4, 0)
+                Margin = new Padding(0, 7, 4, 3)
             };
             chkOfficerTripDate.CheckedChanged += (_, _) =>
             {
@@ -133,7 +142,8 @@ namespace Bus_Ticket_mgmt.Forms
             dtpOfficerTripDate = new DateTimePicker
             {
                 Format = DateTimePickerFormat.Short,
-                Width = 110,
+                Width = 115,
+                Margin = new Padding(0, 3, 0, 3),
                 Enabled = false,
                 Value = DateTime.Today
             };
@@ -174,10 +184,18 @@ namespace Bus_Ticket_mgmt.Forms
                 Font = new Font("Segoe UI", 9f),
                 ForeColor = Color.FromArgb(100, 116, 139),
                 Dock = DockStyle.Top,
-                Height = 36
+                Height = 44
             };
 
-            var legendBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 30, WrapContents = false, BackColor = Color.White };
+            var legendBar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                Padding = new Padding(0, 2, 0, 6),
+                BackColor = Color.White
+            };
             legendBar.Controls.Add(CreateLegendBadge("Available", Color.FromArgb(236, 253, 245), Color.FromArgb(4, 120, 87)));
             legendBar.Controls.Add(CreateLegendBadge("Booked / Reserved", Color.FromArgb(226, 232, 240), Color.FromArgb(71, 85, 105)));
 
@@ -190,11 +208,11 @@ namespace Bus_Ticket_mgmt.Forms
                 BorderStyle = BorderStyle.FixedSingle
             };
 
-            var bottomPanel = new Panel { Dock = DockStyle.Bottom, Height = 48, BackColor = Color.White, Padding = new Padding(0, 8, 0, 0) };
+            var bottomPanel = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.White, Padding = new Padding(0, 8, 0, 0) };
             btnBookSelectedTrip = new Button
             {
                 Text = "Book Seat on This Trip",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = Color.White,
                 BackColor = Color.FromArgb(13, 94, 234),
                 FlatStyle = FlatStyle.Flat,
@@ -222,11 +240,20 @@ namespace Bus_Ticket_mgmt.Forms
         {
             var page = new TabPage("Registered Buses (Read-Only)") { BackColor = Color.FromArgb(248, 250, 252), Padding = new Padding(10) };
 
-            var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, WrapContents = false, BackColor = Color.White, Padding = new Padding(10, 8, 10, 6) };
+            var toolbar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                BackColor = Color.White,
+                Padding = new Padding(10, 8, 10, 6)
+            };
             txtSearchOfficerBuses = new TextBox
             {
                 Width = 260,
                 Font = new Font("Segoe UI", 9.5f),
+                Margin = new Padding(0, 3, 10, 3),
                 PlaceholderText = "Search plate #, manufacturer, model..."
             };
             txtSearchOfficerBuses.TextChanged += (_, _) => BindOfficerBuses();
@@ -235,7 +262,8 @@ namespace Bus_Ticket_mgmt.Forms
             {
                 Width = 145,
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Font = new Font("Segoe UI", 9.5f)
+                Font = new Font("Segoe UI", 9.5f),
+                Margin = new Padding(0, 3, 0, 3)
             };
             cmbOfficerBusStatus.Items.AddRange(new object[] { "All Statuses", "Active", "Maintenance", "Inactive" });
             cmbOfficerBusStatus.SelectedIndex = 0;
@@ -263,11 +291,20 @@ namespace Bus_Ticket_mgmt.Forms
         {
             var page = new TabPage("Available Routes (Read-Only)") { BackColor = Color.FromArgb(248, 250, 252), Padding = new Padding(10) };
 
-            var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, WrapContents = false, BackColor = Color.White, Padding = new Padding(10, 8, 10, 6) };
+            var toolbar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                BackColor = Color.White,
+                Padding = new Padding(10, 8, 10, 6)
+            };
             txtSearchOfficerRoutes = new TextBox
             {
                 Width = 300,
                 Font = new Font("Segoe UI", 9.5f),
+                Margin = new Padding(0, 3, 0, 3),
                 PlaceholderText = "Search route name, origin, or destination..."
             };
             txtSearchOfficerRoutes.TextChanged += (_, _) => BindOfficerRoutes();

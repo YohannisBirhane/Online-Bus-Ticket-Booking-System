@@ -46,6 +46,7 @@ namespace Bus_Ticket_mgmt.Forms
             SetupTicketManagementEvents();
             SetupPaymentEvents();
             SetupBookingHistoryEvents();
+            ApplyTicketOfficerResponsiveLayout();
 
             // Populate Initial Data
             PopulatePassengersList();
@@ -148,14 +149,14 @@ namespace Bus_Ticket_mgmt.Forms
             panelSidebarBottom = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 88,
+                Height = 104,
                 BackColor = Color.FromArgb(245, 247, 250)
             };
             panelSidebarBottom.Paint += (s, e) =>
             {
                 using (Pen borderPen = new Pen(Color.FromArgb(226, 232, 240), 1))
                 {
-                    e.Graphics.DrawLine(borderPen, 12, 0, panelSidebarBottom.Width - 12, 0);
+                    e.Graphics.DrawLine(borderPen, 14, 0, panelSidebarBottom.Width - 14, 0);
                     e.Graphics.DrawLine(borderPen, panelSidebarBottom.Width - 1, 0, panelSidebarBottom.Width - 1, panelSidebarBottom.Height);
                 }
             };
@@ -164,7 +165,8 @@ namespace Bus_Ticket_mgmt.Forms
             {
                 Dock = DockStyle.Fill,
                 BackColor = Color.FromArgb(245, 247, 250),
-                AutoScroll = true
+                AutoScroll = true,
+                AutoScrollMargin = new Size(0, 16)
             };
             panelSidebarNav.Paint += (s, e) =>
             {
@@ -279,13 +281,15 @@ namespace Bus_Ticket_mgmt.Forms
 
             int sideWidth = panelSidebarNav.ClientSize.Width;
             if (sideWidth < 180) sideWidth = panelSidebar.Width;
-            if (sideWidth < 180) sideWidth = 260;
+            if (sideWidth < 180) sideWidth = 268;
+
+            lblNavHeader.Location = new Point(16, 14);
 
             int marginX = 14;
-            int btnWidth = Math.Max(200, sideWidth - (marginX * 2));
-            int startY = 30;
-            int btnHeight = 46;
-            int constantSpacing = 10;
+            int btnWidth = Math.Max(190, sideWidth - (marginX * 2));
+            int startY = 44;
+            int btnHeight = 42;
+            int constantSpacing = 12;
 
             for (int i = 0; i < navButtons.Length; i++)
             {
@@ -296,26 +300,26 @@ namespace Bus_Ticket_mgmt.Forms
                 btn.Size = new Size(btnWidth, btnHeight);
                 btn.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
                 btn.FlatStyle = FlatStyle.Flat;
-                btn.FlatAppearance.BorderSize = 2;
-                btn.FlatAppearance.BorderColor = Color.FromArgb(148, 163, 184);
-                btn.Padding = new Padding(20, 0, 0, 0);
-                btn.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+                btn.FlatAppearance.BorderSize = 1;
+                btn.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+                btn.Padding = new Padding(14, 0, 0, 0);
+                btn.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
                 btn.TextAlign = ContentAlignment.MiddleLeft;
                 btn.Cursor = Cursors.Hand;
             }
 
             int bottomWidth = panelSidebarBottom.ClientSize.Width;
             if (bottomWidth < 180) bottomWidth = panelSidebar.Width;
-            int logoutWidth = Math.Max(200, bottomWidth - (marginX * 2));
+            int logoutWidth = Math.Max(190, bottomWidth - (marginX * 2));
 
-            btnNavLogout.Location = new Point(marginX, 14);
-            btnNavLogout.Size = new Size(logoutWidth, btnHeight);
+            btnNavLogout.Location = new Point(marginX, 20);
+            btnNavLogout.Size = new Size(logoutWidth, 44);
             btnNavLogout.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             btnNavLogout.FlatStyle = FlatStyle.Flat;
-            btnNavLogout.FlatAppearance.BorderSize = 2;
-            btnNavLogout.FlatAppearance.BorderColor = Color.FromArgb(148, 163, 184);
-            btnNavLogout.Padding = new Padding(20, 0, 0, 0);
-            btnNavLogout.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+            btnNavLogout.FlatAppearance.BorderSize = 1;
+            btnNavLogout.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            btnNavLogout.Padding = new Padding(14, 0, 0, 0);
+            btnNavLogout.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
             btnNavLogout.TextAlign = ContentAlignment.MiddleLeft;
             btnNavLogout.Cursor = Cursors.Hand;
         }
@@ -364,7 +368,7 @@ namespace Bus_Ticket_mgmt.Forms
                 {
                     btn.BackColor = Color.FromArgb(226, 232, 240);
                     btn.ForeColor = Color.FromArgb(15, 23, 42);
-                    btn.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+                    btn.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
                     btn.FlatAppearance.BorderSize = 2;
                     btn.FlatAppearance.BorderColor = Color.FromArgb(15, 23, 42);
                 }
@@ -372,9 +376,9 @@ namespace Bus_Ticket_mgmt.Forms
                 {
                     btn.BackColor = Color.White;
                     btn.ForeColor = Color.FromArgb(30, 41, 59);
-                    btn.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
-                    btn.FlatAppearance.BorderSize = 2;
-                    btn.FlatAppearance.BorderColor = Color.FromArgb(148, 163, 184);
+                    btn.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
+                    btn.FlatAppearance.BorderSize = 1;
+                    btn.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
                 }
             }
         }
@@ -756,7 +760,7 @@ namespace Bus_Ticket_mgmt.Forms
                 PrintBoardingPassPreview(b.BookingId, b.PassengerName, b.RouteName, b.TravelDate.ToString("yyyy-MM-dd"), b.DepartureTime, b.SeatNumbersDisplay, b.TotalAmount);
             };
 
-            var btnConfirmBookingPay = new Button
+            btnConfirmBookingPay = new Button
             {
                 BackColor = Color.FromArgb(13, 94, 234),
                 FlatStyle = FlatStyle.Flat,
@@ -1315,8 +1319,8 @@ namespace Bus_Ticket_mgmt.Forms
                 Button btnSave = new Button
                 {
                     Text = "Save Transaction",
-                    Location = new Point(280, 300),
-                    Size = new Size(130, 42),
+                    Location = new Point(245, 290),
+                    Size = new Size(130, 40),
                     BackColor = Color.FromArgb(15, 23, 42),
                     ForeColor = Color.White,
                     FlatStyle = FlatStyle.Flat,
@@ -1328,8 +1332,8 @@ namespace Bus_Ticket_mgmt.Forms
                 Button btnCancel = new Button
                 {
                     Text = "Cancel",
-                    Location = new Point(418, 300),
-                    Size = new Size(76, 42),
+                    Location = new Point(383, 290),
+                    Size = new Size(76, 40),
                     BackColor = Color.FromArgb(241, 245, 249),
                     ForeColor = Color.FromArgb(71, 85, 105),
                     FlatStyle = FlatStyle.Flat,

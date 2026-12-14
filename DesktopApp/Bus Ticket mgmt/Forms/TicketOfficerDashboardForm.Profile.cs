@@ -70,40 +70,68 @@ namespace Bus_Ticket_mgmt.Forms
                 Dock = DockStyle.Fill,
                 BackColor = Color.White,
                 Margin = new Padding(0, 0, 10, 0),
-                Padding = new Padding(20),
+                Padding = new Padding(24, 18, 24, 18),
                 AutoScroll = true
             };
-            infoCard.Controls.Add(new Label
+            var infoStack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                BackColor = Color.White
+            };
+            infoStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            infoStack.Controls.Add(new Label
             {
                 Text = "Account & Personal Information",
                 Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(24, 16),
-                AutoSize = true
+                Dock = DockStyle.Top,
+                Height = 32
             });
 
-            AddProfileField(infoCard, "Full Name * (Editable):", txtProfileFullName = new TextBox { Width = 360, MaxLength = 100 }, 54);
-            AddProfileField(infoCard, "Phone Number * (Editable):", txtProfilePhone = new TextBox { Width = 360, MaxLength = 20 }, 114);
-            AddProfileField(infoCard, "Username (Managed by Admin):", txtProfileUsername = new TextBox { Width = 360, ReadOnly = true, BackColor = Color.FromArgb(241, 245, 249) }, 174);
-            AddProfileField(infoCard, "Email Address (Managed by Admin):", txtProfileEmail = new TextBox { Width = 360, ReadOnly = true, BackColor = Color.FromArgb(241, 245, 249) }, 234);
-            AddProfileField(infoCard, "Assigned Role:", txtProfileRole = new TextBox { Width = 170, ReadOnly = true, BackColor = Color.FromArgb(241, 245, 249) }, 294);
-            AddProfileField(infoCard, "Account Status:", txtProfileStatus = new TextBox { Width = 170, ReadOnly = true, BackColor = Color.FromArgb(241, 245, 249) }, 294, 214);
-            AddProfileField(infoCard, "Account Created:", txtProfileCreated = new TextBox { Width = 360, ReadOnly = true, BackColor = Color.FromArgb(241, 245, 249) }, 354);
+            AddProfileField(infoStack, "Full Name * (Editable):", txtProfileFullName = new TextBox { MaxLength = 100 });
+            AddProfileField(infoStack, "Phone Number * (Editable):", txtProfilePhone = new TextBox { MaxLength = 20 });
+            AddProfileField(infoStack, "Username (Managed by Admin):", txtProfileUsername = new TextBox { ReadOnly = true, BackColor = Color.FromArgb(241, 245, 249) });
+            AddProfileField(infoStack, "Email Address (Managed by Admin):", txtProfileEmail = new TextBox { ReadOnly = true, BackColor = Color.FromArgb(241, 245, 249) });
+
+            var roleStatusRow = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                Margin = new Padding(0, 0, 0, 8),
+                BackColor = Color.White
+            };
+            roleStatusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            roleStatusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            var roleCol = new Panel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 0, 8, 0), BackColor = Color.White };
+            var statusCol = new Panel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 0, 0, 0), BackColor = Color.White };
+            AddCompactProfileField(roleCol, "Assigned Role:", txtProfileRole = new TextBox { ReadOnly = true, BackColor = Color.FromArgb(241, 245, 249) });
+            AddCompactProfileField(statusCol, "Account Status:", txtProfileStatus = new TextBox { ReadOnly = true, BackColor = Color.FromArgb(241, 245, 249) });
+            roleStatusRow.Controls.Add(roleCol, 0, 0);
+            roleStatusRow.Controls.Add(statusCol, 1, 0);
+            infoStack.Controls.Add(roleStatusRow);
+
+            AddProfileField(infoStack, "Account Created:", txtProfileCreated = new TextBox { ReadOnly = true, BackColor = Color.FromArgb(241, 245, 249) });
 
             btnSaveOfficerProfile = new Button
             {
                 Text = "Save Personal Info",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = Color.White,
                 BackColor = Color.FromArgb(13, 94, 234),
                 FlatStyle = FlatStyle.Flat,
-                Size = new Size(180, 38),
-                Location = new Point(24, 422),
+                Size = new Size(195, 40),
+                Margin = new Padding(0, 12, 0, 0),
                 Cursor = Cursors.Hand
             };
             btnSaveOfficerProfile.FlatAppearance.BorderSize = 0;
             btnSaveOfficerProfile.Click += async (_, _) => await SaveOfficerProfileAsync();
-            infoCard.Controls.Add(btnSaveOfficerProfile);
+            infoStack.Controls.Add(btnSaveOfficerProfile);
+            infoCard.Controls.Add(infoStack);
 
             // Right card: Change Password
             var passwordCard = new Panel
@@ -111,36 +139,46 @@ namespace Bus_Ticket_mgmt.Forms
                 Dock = DockStyle.Fill,
                 BackColor = Color.White,
                 Margin = new Padding(10, 0, 0, 0),
-                Padding = new Padding(20),
+                Padding = new Padding(24, 18, 24, 18),
                 AutoScroll = true
             };
-            passwordCard.Controls.Add(new Label
+            var passwordStack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                BackColor = Color.White
+            };
+            passwordStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            passwordStack.Controls.Add(new Label
             {
                 Text = "Change Password",
                 Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(24, 16),
-                AutoSize = true
+                Dock = DockStyle.Top,
+                Height = 32
             });
 
-            AddProfileField(passwordCard, "Current Password *:", txtCurrentPassword = new TextBox { Width = 320, UseSystemPasswordChar = true }, 54);
-            AddProfileField(passwordCard, "New Password * (min 6 chars):", txtNewPassword = new TextBox { Width = 320, UseSystemPasswordChar = true }, 118);
-            AddProfileField(passwordCard, "Confirm New Password *:", txtConfirmNewPassword = new TextBox { Width = 320, UseSystemPasswordChar = true }, 182);
+            AddProfileField(passwordStack, "Current Password *:", txtCurrentPassword = new TextBox { UseSystemPasswordChar = true });
+            AddProfileField(passwordStack, "New Password * (min 6 chars):", txtNewPassword = new TextBox { UseSystemPasswordChar = true });
+            AddProfileField(passwordStack, "Confirm New Password *:", txtConfirmNewPassword = new TextBox { UseSystemPasswordChar = true });
 
             btnChangeOfficerPassword = new Button
             {
                 Text = "Update Password",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = Color.White,
                 BackColor = Color.FromArgb(15, 23, 42),
                 FlatStyle = FlatStyle.Flat,
-                Size = new Size(180, 38),
-                Location = new Point(24, 254),
+                Size = new Size(195, 40),
+                Margin = new Padding(0, 12, 0, 0),
                 Cursor = Cursors.Hand
             };
             btnChangeOfficerPassword.FlatAppearance.BorderSize = 0;
             btnChangeOfficerPassword.Click += async (_, _) => await ChangeOfficerPasswordAsync();
-            passwordCard.Controls.Add(btnChangeOfficerPassword);
+            passwordStack.Controls.Add(btnChangeOfficerPassword);
+            passwordCard.Controls.Add(passwordStack);
 
             split.Controls.Add(infoCard, 0, 0);
             split.Controls.Add(passwordCard, 1, 0);
@@ -288,19 +326,33 @@ namespace Bus_Ticket_mgmt.Forms
             }
         }
 
-        private static void AddProfileField(Panel parent, string labelText, TextBox input, int top, int left = 24)
+        private static void AddProfileField(TableLayoutPanel stack, string labelText, TextBox input)
         {
-            parent.Controls.Add(new Label
+            var container = new Panel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Margin = new Padding(0, 4, 0, 6),
+                BackColor = Color.White
+            };
+            AddCompactProfileField(container, labelText, input);
+            stack.Controls.Add(container);
+        }
+
+        private static void AddCompactProfileField(Panel parent, string labelText, TextBox input)
+        {
+            var lbl = new Label
             {
                 Text = labelText,
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(51, 65, 85),
-                Location = new Point(left, top),
-                AutoSize = true
-            });
-            input.Location = new Point(left, top + 22);
+                Dock = DockStyle.Top,
+                Height = 22
+            };
+            input.Dock = DockStyle.Top;
             input.Font = new Font("Segoe UI", 9.5f);
             parent.Controls.Add(input);
+            parent.Controls.Add(lbl);
         }
     }
 }

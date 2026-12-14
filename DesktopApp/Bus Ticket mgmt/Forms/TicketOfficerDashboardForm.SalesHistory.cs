@@ -62,10 +62,10 @@ namespace Bus_Ticket_mgmt.Forms
             var metricsBar = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 104,
+                Height = 96,
                 ColumnCount = 4,
                 RowCount = 1,
-                Padding = new Padding(20, 10, 20, 6),
+                Padding = new Padding(16, 10, 16, 4),
                 BackColor = Color.FromArgb(248, 250, 252)
             };
             for (int i = 0; i < 4; i++)
@@ -98,24 +98,27 @@ namespace Bus_Ticket_mgmt.Forms
             var toolbar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 48,
-                Padding = new Padding(24, 8, 24, 6),
-                WrapContents = false,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(20, 6, 20, 6),
+                WrapContents = true,
                 BackColor = Color.FromArgb(248, 250, 252)
             };
             txtSalesSearch = new TextBox
             {
                 Width = 270,
                 Font = new Font("Segoe UI", 9.5f),
+                Margin = new Padding(0, 4, 10, 4),
                 PlaceholderText = "Search ticket #, receipt #, passenger..."
             };
             txtSalesSearch.TextChanged += (_, _) => BindOfficerSalesTables();
 
             cmbSalesDateScope = new ComboBox
             {
-                Width = 145,
+                Width = 155,
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Font = new Font("Segoe UI", 9.5f)
+                Font = new Font("Segoe UI", 9.5f),
+                Margin = new Padding(0, 4, 10, 4)
             };
             cmbSalesDateScope.Items.AddRange(new object[] { "All Dates", "Today", "Last 7 Days", "This Month" });
             cmbSalesDateScope.SelectedIndex = 0;
