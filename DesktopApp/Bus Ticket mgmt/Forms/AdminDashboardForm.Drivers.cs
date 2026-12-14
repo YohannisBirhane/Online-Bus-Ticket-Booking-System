@@ -44,27 +44,56 @@ public partial class AdminDashboardForm
             Visible = false
         };
 
-        lvDrivers = new ListView
+        var addButton = CreateAdminActionButton("+ Register Driver", isPrimary: true);
+        addButton.Click += (sender, args) => OpenDriverDialog();
+
+        var header = BuildAdminPageHeader(
+            "Driver Management",
+            "Register drivers, maintain license details, and manage account access.",
+            addButton);
+
+        var filterPanel = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
-            View = View.Details,
-            FullRowSelect = true,
-            GridLines = true,
-            HideSelection = false,
-            MultiSelect = false,
-            Font = new Font("Segoe UI", 9f),
-            BackColor = Color.White
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(24, 10, 24, 10),
+            WrapContents = true,
+            BackColor = Color.FromArgb(248, 250, 252)
         };
-        lvDrivers.Columns.Add("Driver ID", 120);
-        lvDrivers.Columns.Add("Full Name", 140);
-        lvDrivers.Columns.Add("Phone", 110);
-        lvDrivers.Columns.Add("Email", 180);
-        lvDrivers.Columns.Add("License Number", 125);
-        lvDrivers.Columns.Add("Category", 85);
-        lvDrivers.Columns.Add("Username", 110);
-        lvDrivers.Columns.Add("Status", 80);
-        lvDrivers.Columns.Add("Registered", 135);
-        panelDriverManagement.Controls.Add(lvDrivers);
+        txtSearchDrivers = new TextBox
+        {
+            Width = 300,
+            Font = new Font("Segoe UI", 9.5f),
+            Margin = new Padding(0, 3, 10, 4),
+            PlaceholderText = "Search name, phone, license, username..."
+        };
+        cmbDriverStatusFilter = new ComboBox
+        {
+            Width = 150,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Font = new Font("Segoe UI", 9.5f),
+            Margin = new Padding(0, 3, 10, 4)
+        };
+        cmbDriverStatusFilter.Items.AddRange(new object[] { "All Statuses", "Active", "Inactive" });
+        cmbDriverStatusFilter.SelectedIndex = 0;
+        var refreshButton = CreateAdminActionButton("Refresh");
+        refreshButton.Margin = new Padding(0, 0, 14, 4);
+        refreshButton.Click += (sender, args) => PopulateDriversList();
+
+        lblDriverCount = new Label
+        {
+            AutoSize = true,
+            Font = new Font("Segoe UI", 9f),
+            ForeColor = Color.FromArgb(100, 116, 139),
+            Margin = new Padding(0, 8, 0, 4),
+            Text = "No drivers loaded"
+        };
+
+        filterPanel.Controls.Add(txtSearchDrivers);
+        filterPanel.Controls.Add(cmbDriverStatusFilter);
+        filterPanel.Controls.Add(refreshButton);
+        filterPanel.Controls.Add(lblDriverCount);
 
         progressDrivers = new ProgressBar
         {
@@ -74,104 +103,82 @@ public partial class AdminDashboardForm
             MarqueeAnimationSpeed = 25,
             Visible = false
         };
-        panelDriverManagement.Controls.Add(progressDrivers);
 
-        var filterPanel = new FlowLayoutPanel
+        var gridContainer = new Panel
         {
-            Dock = DockStyle.Top,
-            Height = 56,
-            Padding = new Padding(24, 10, 24, 8),
-            WrapContents = false,
-            BackColor = Color.White
+            Dock = DockStyle.Fill,
+            Padding = new Padding(24, 4, 24, 10),
+            BackColor = Color.FromArgb(248, 250, 252)
         };
-        txtSearchDrivers = new TextBox
-        {
-            Width = 340,
-            Height = 30,
-            Font = new Font("Segoe UI", 9.5f),
-            PlaceholderText = "Search name, phone, license, username"
-        };
-        cmbDriverStatusFilter = new ComboBox
-        {
-            Width = 150,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Font = new Font("Segoe UI", 9.5f)
-        };
-        cmbDriverStatusFilter.Items.AddRange(new object[] { "All Statuses", "Active", "Inactive" });
-        cmbDriverStatusFilter.SelectedIndex = 0;
-        var refreshButton = CreateActionButton("Refresh");
-        refreshButton.Click += (sender, args) => PopulateDriversList();
-        filterPanel.Controls.Add(txtSearchDrivers);
-        filterPanel.Controls.Add(cmbDriverStatusFilter);
-        filterPanel.Controls.Add(refreshButton);
-        panelDriverManagement.Controls.Add(filterPanel);
 
-        var header = new Panel
+        lvDrivers = new ListView
         {
-            Dock = DockStyle.Top,
-            Height = 112,
-            BackColor = Color.White,
-            Padding = new Padding(24, 10, 24, 8)
-        };
-        var title = new Label
-        {
-            Text = "Driver Management",
-            AutoSize = true,
-            Location = new Point(24, 12),
-            Font = new Font("Segoe UI", 16f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(15, 23, 42)
-        };
-        var subtitle = new Label
-        {
-            Text = "Register drivers, maintain license details, and manage account access.",
-            AutoSize = true,
-            Location = new Point(24, 44),
+            Dock = DockStyle.Fill,
+            View = View.Details,
+            FullRowSelect = true,
+            GridLines = true,
+            HideSelection = false,
+            MultiSelect = false,
             Font = new Font("Segoe UI", 9f),
-            ForeColor = Color.FromArgb(100, 116, 139)
+            BackColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle
         };
+        lvDrivers.Columns.Add("Driver ID", 120);
+        lvDrivers.Columns.Add("Full Name", 150);
+        lvDrivers.Columns.Add("Phone", 115);
+        lvDrivers.Columns.Add("Email", 185);
+        lvDrivers.Columns.Add("License Number", 125);
+        lvDrivers.Columns.Add("Category", 85);
+        lvDrivers.Columns.Add("Username", 115);
+        lvDrivers.Columns.Add("Status", 80);
+        lvDrivers.Columns.Add("Registered", 135);
+        gridContainer.Controls.Add(lvDrivers);
 
-        var actions = new FlowLayoutPanel
+        var actionBar = new FlowLayoutPanel
         {
             Dock = DockStyle.Bottom,
-            Height = 42,
-            WrapContents = false,
-            BackColor = Color.White
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            BackColor = Color.White,
+            Padding = new Padding(24, 12, 24, 12)
         };
-        var addButton = CreateActionButton("Register Driver");
-        btnViewDriver = CreateActionButton("View Details");
-        btnEditDriver = CreateActionButton("Edit Driver");
-        btnToggleDriverStatus = CreateActionButton("Activate / Deactivate");
-        btnResetDriverPassword = CreateActionButton("Reset Password");
+        actionBar.Paint += (s, e) =>
+        {
+            using var pen = new Pen(Color.FromArgb(226, 232, 240), 1);
+            e.Graphics.DrawLine(pen, 0, 0, actionBar.Width, 0);
+        };
+
+        btnViewDriver = CreateAdminActionButton("View Details");
+        btnEditDriver = CreateAdminActionButton("Edit Driver");
+        btnToggleDriverStatus = CreateAdminActionButton("Activate / Deactivate");
+        btnResetDriverPassword = CreateAdminActionButton("Reset Password");
         btnViewDriver.Enabled = false;
         btnEditDriver.Enabled = false;
         btnToggleDriverStatus.Enabled = false;
         btnResetDriverPassword.Enabled = false;
-        addButton.Click += (sender, args) => OpenDriverDialog();
+
+        btnViewDriver.Margin = new Padding(0, 0, 10, 4);
+        btnEditDriver.Margin = new Padding(0, 0, 10, 4);
+        btnToggleDriverStatus.Margin = new Padding(0, 0, 10, 4);
+        btnResetDriverPassword.Margin = new Padding(0, 0, 10, 4);
+
         btnViewDriver.Click += (sender, args) => ViewSelectedDriver();
         btnEditDriver.Click += (sender, args) => OpenDriverDialog(GetSelectedDriver());
         btnToggleDriverStatus.Click += async (sender, args) => await ToggleSelectedDriverStatusAsync();
         btnResetDriverPassword.Click += async (sender, args) => await ResetSelectedDriverPasswordAsync();
-        actions.Controls.Add(addButton);
-        actions.Controls.Add(btnViewDriver);
-        actions.Controls.Add(btnEditDriver);
-        actions.Controls.Add(btnToggleDriverStatus);
-        actions.Controls.Add(btnResetDriverPassword);
-        header.Controls.Add(title);
-        header.Controls.Add(subtitle);
-        header.Controls.Add(actions);
-        panelDriverManagement.Controls.Add(header);
 
-        var footer = new Panel { Dock = DockStyle.Bottom, Height = 30, BackColor = Color.White };
-        lblDriverCount = new Label
-        {
-            AutoSize = true,
-            Location = new Point(24, 6),
-            Font = new Font("Segoe UI", 9f),
-            ForeColor = Color.FromArgb(71, 85, 105),
-            Text = "No drivers loaded"
-        };
-        footer.Controls.Add(lblDriverCount);
-        panelDriverManagement.Controls.Add(footer);
+        actionBar.Controls.Add(btnViewDriver);
+        actionBar.Controls.Add(btnEditDriver);
+        actionBar.Controls.Add(btnToggleDriverStatus);
+        actionBar.Controls.Add(btnResetDriverPassword);
+
+        // WinForms Dock order: Fill first, Bottom second, Tops in reverse order.
+        panelDriverManagement.Controls.Add(gridContainer);
+        panelDriverManagement.Controls.Add(actionBar);
+        panelDriverManagement.Controls.Add(progressDrivers);
+        panelDriverManagement.Controls.Add(filterPanel);
+        panelDriverManagement.Controls.Add(header);
 
         panelMain.Controls.Add(panelDriverManagement);
     }
@@ -453,16 +460,4 @@ public partial class AdminDashboardForm
         }
     }
 
-    private static Button CreateActionButton(string text) => new()
-    {
-        Text = text,
-        Width = 122,
-        Height = 32,
-        Margin = new Padding(0, 0, 8, 0),
-        FlatStyle = FlatStyle.Flat,
-        BackColor = Color.FromArgb(241, 245, 249),
-        ForeColor = Color.FromArgb(30, 41, 59),
-        Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-        Cursor = Cursors.Hand
-    };
 }

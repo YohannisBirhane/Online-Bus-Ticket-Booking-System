@@ -76,8 +76,16 @@ namespace Bus_Ticket_mgmt.Forms
                 BackColor = Color.FromArgb(248, 250, 252),
                 Visible = false
             };
+            panelSettingsManagement.Disposed += (_, _) => picSystemLogoPreview?.Image?.Dispose();
 
-            var header = BuildSettingsHeader();
+            btnRefreshSettings = CreateAdminActionButton("Refresh");
+            btnRefreshSettings.Click += async (s, e) => await LoadSettingsAsync();
+
+            var header = BuildAdminPageHeader(
+                "System Settings & Administration",
+                "Configure branding, role permissions, booking/refund rules, payments, notifications, and preferences.",
+                btnRefreshSettings);
+
             progressSettings = new ProgressBar
             {
                 Dock = DockStyle.Top,
@@ -98,7 +106,7 @@ namespace Bus_Ticket_mgmt.Forms
             {
                 Dock = DockStyle.Fill,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                Padding = new Point(14, 8)
+                Padding = new Point(12, 6)
             };
 
             tabSettings.TabPages.Add(BuildSystemInfoTab());
@@ -112,7 +120,7 @@ namespace Bus_Ticket_mgmt.Forms
             contentHost.Controls.Add(tabSettings);
             var actionBar = BuildSettingsActionBar();
 
-            // WinForms Dock order: Fill first, Bottom second, Tops in bottom-to-top reverse order.
+            // WinForms Dock order: Fill first, Bottom second, Tops in reverse order.
             panelSettingsManagement.Controls.Add(contentHost);
             panelSettingsManagement.Controls.Add(actionBar);
             panelSettingsManagement.Controls.Add(progressSettings);
@@ -121,139 +129,89 @@ namespace Bus_Ticket_mgmt.Forms
             this.panelMain.Controls.Add(panelSettingsManagement);
         }
 
-        private Panel BuildSettingsHeader()
-        {
-            var header = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 64,
-                BackColor = Color.White,
-                Padding = new Padding(24, 10, 24, 10)
-            };
-            header.Paint += (s, e) =>
-            {
-                using var pen = new Pen(Color.FromArgb(226, 232, 240), 1);
-                e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
-            };
-
-            var titleStack = new Panel { Dock = DockStyle.Left, Width = 540, BackColor = Color.White };
-            var title = new Label
-            {
-                Text = "System Settings & Administration",
-                Font = new Font("Segoe UI", 15f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(0, 0),
-                AutoSize = true
-            };
-            var subtitle = new Label
-            {
-                Text = "Configure branding, role permissions, booking/refund rules, payments, notifications, and preferences.",
-                Font = new Font("Segoe UI", 9f),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Location = new Point(0, 27),
-                AutoSize = true
-            };
-            titleStack.Controls.Add(title);
-            titleStack.Controls.Add(subtitle);
-
-            btnRefreshSettings = new Button
-            {
-                Text = "Refresh",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 41, 59),
-                BackColor = Color.FromArgb(241, 245, 249),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(110, 36),
-                Dock = DockStyle.Right,
-                Cursor = Cursors.Hand
-            };
-            btnRefreshSettings.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-            btnRefreshSettings.Click += async (s, e) => await LoadSettingsAsync();
-
-            header.Controls.Add(titleStack);
-            header.Controls.Add(btnRefreshSettings);
-            return header;
-        }
-
         private TabPage BuildSystemInfoTab()
         {
             var page = CreateSettingsTabPage("System Information");
-            var card = CreateSectionContainer(page, "System Identity, Logo & Contact Information");
+            var host = CreateScrollableTabHost(page, "System Identity, Logo & Contact Information");
 
-            AddFieldRow(card, "System Name *:", txtSetCompanyName = new TextBox { Width = 380, MaxLength = 150 }, 50);
-            AddFieldRow(card, "Support / Contact Email *:", txtSetContactEmail = new TextBox { Width = 380, MaxLength = 254 }, 112);
-            AddFieldRow(card, "Support Phone Number *:", txtSetContactPhone = new TextBox { Width = 240, MaxLength = 30 }, 174);
-            AddFieldRow(card, "Head Office / Terminal Address *:", txtSetContactAddress = new TextBox { Width = 380, MaxLength = 250 }, 236);
-
-            var lblLogo = new Label
+            var twoCol = new TableLayoutPanel
             {
-                Text = "System Logo (Image Path):",
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(51, 65, 85),
-                Location = new Point(24, 298),
-                AutoSize = true
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.White,
+                Margin = new Padding(0)
+            };
+            twoCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64f));
+            twoCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36f));
+            twoCol.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var formStack = CreateFormStackPanel();
+            AddFormControlRow(formStack, "System Name *:", txtSetCompanyName = new TextBox { Width = 380, MaxLength = 150 });
+            AddFormControlRow(formStack, "Support / Contact Email *:", txtSetContactEmail = new TextBox { Width = 380, MaxLength = 254 });
+            AddFormControlRow(formStack, "Support Phone Number *:", txtSetContactPhone = new TextBox { Width = 260, MaxLength = 30 });
+            AddFormControlRow(formStack, "Head Office / Terminal Address *:", txtSetContactAddress = new TextBox { Width = 380, MaxLength = 250 });
+
+            var logoPickerFlow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                BackColor = Color.White,
+                Margin = new Padding(0)
             };
             txtSetLogoPath = new TextBox
             {
-                Location = new Point(24, 320),
-                Width = 380,
+                Width = 300,
                 Font = new Font("Segoe UI", 9.5f),
-                MaxLength = 500
+                MaxLength = 500,
+                Margin = new Padding(0, 4, 8, 4)
             };
             txtSetLogoPath.TextChanged += (_, _) => RefreshLogoPreview();
 
-            var btnBrowseLogo = new Button
-            {
-                Text = "Browse...",
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                BackColor = Color.FromArgb(241, 245, 249),
-                ForeColor = Color.FromArgb(30, 41, 59),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(92, 28),
-                Location = new Point(414, 319),
-                Cursor = Cursors.Hand
-            };
-            btnBrowseLogo.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            var btnBrowseLogo = CreateAdminActionButton("Browse...");
+            btnBrowseLogo.MinimumSize = new Size(90, 30);
+            btnBrowseLogo.Padding = new Padding(10, 4, 10, 4);
+            btnBrowseLogo.Margin = new Padding(0, 2, 6, 4);
             btnBrowseLogo.Click += (_, _) => BrowseSystemLogo();
 
-            var btnClearLogo = new Button
-            {
-                Text = "Clear",
-                Font = new Font("Segoe UI", 9f),
-                BackColor = Color.White,
-                ForeColor = Color.FromArgb(100, 116, 139),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(70, 28),
-                Location = new Point(512, 319),
-                Cursor = Cursors.Hand
-            };
-            btnClearLogo.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            var btnClearLogo = CreateAdminActionButton("Clear");
+            btnClearLogo.BackColor = Color.White;
+            btnClearLogo.MinimumSize = new Size(72, 30);
+            btnClearLogo.Padding = new Padding(10, 4, 10, 4);
+            btnClearLogo.Margin = new Padding(0, 2, 0, 4);
             btnClearLogo.Click += (_, _) => { txtSetLogoPath.Text = string.Empty; };
 
-            var lblPreviewTitle = new Label
+            logoPickerFlow.Controls.Add(txtSetLogoPath);
+            logoPickerFlow.Controls.Add(btnBrowseLogo);
+            logoPickerFlow.Controls.Add(btnClearLogo);
+            AddFormControlRow(formStack, "System Logo (Image File Path):", logoPickerFlow);
+
+            var previewStack = CreateFormStackPanel();
+            previewStack.Padding = new Padding(24, 0, 0, 0);
+            previewStack.Controls.Add(new Label
             {
                 Text = "Logo Preview",
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(71, 85, 105),
-                Location = new Point(460, 50),
-                AutoSize = true
-            };
-
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(51, 65, 85),
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 8)
+            });
             picSystemLogoPreview = new PictureBox
             {
-                Location = new Point(460, 74),
-                Size = new Size(160, 160),
+                Size = new Size(180, 180),
                 SizeMode = PictureBoxSizeMode.Zoom,
                 BorderStyle = BorderStyle.FixedSingle,
-                BackColor = Color.FromArgb(248, 250, 252)
+                BackColor = Color.FromArgb(248, 250, 252),
+                Margin = new Padding(0)
             };
+            previewStack.Controls.Add(picSystemLogoPreview);
 
-            card.Controls.Add(lblLogo);
-            card.Controls.Add(txtSetLogoPath);
-            card.Controls.Add(btnBrowseLogo);
-            card.Controls.Add(btnClearLogo);
-            card.Controls.Add(lblPreviewTitle);
-            card.Controls.Add(picSystemLogoPreview);
+            twoCol.Controls.Add(formStack, 0, 0);
+            twoCol.Controls.Add(previewStack, 1, 0);
+            host.Controls.Add(twoCol);
             return page;
         }
 
@@ -266,20 +224,21 @@ namespace Bus_Ticket_mgmt.Forms
                 ColumnCount = 2,
                 RowCount = 1,
                 BackColor = Color.White,
-                Padding = new Padding(12)
+                Padding = new Padding(16)
             };
-            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44f));
-            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56f));
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42f));
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58f));
             split.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            var leftPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4, 4, 12, 4) };
+            var leftPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 0, 14, 0), BackColor = Color.White };
             var lblRoles = new Label
             {
                 Text = "Available System Roles",
                 Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
                 Dock = DockStyle.Top,
-                Height = 28
+                AutoSize = true,
+                Padding = new Padding(0, 0, 0, 8)
             };
             lvSettingsRoles = new ListView
             {
@@ -289,30 +248,40 @@ namespace Bus_Ticket_mgmt.Forms
                 GridLines = true,
                 HideSelection = false,
                 MultiSelect = false,
-                Font = new Font("Segoe UI", 9.5f)
+                Font = new Font("Segoe UI", 9.5f),
+                BorderStyle = BorderStyle.FixedSingle
             };
             lvSettingsRoles.Columns.Add("Role Name", 150);
-            lvSettingsRoles.Columns.Add("Users", 60);
+            lvSettingsRoles.Columns.Add("Users", 65);
             lvSettingsRoles.Columns.Add("Permissions", 95);
             lvSettingsRoles.SelectedIndexChanged += (_, _) => PopulateSelectedRoleEditor();
 
             leftPanel.Controls.Add(lvSettingsRoles);
             leftPanel.Controls.Add(lblRoles);
 
-            var rightPanel = new Panel
+            var rightPanel = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                Padding = new Padding(14, 4, 4, 4),
+                ColumnCount = 1,
+                RowCount = 6,
+                Padding = new Padding(16),
                 BackColor = Color.FromArgb(248, 250, 252)
             };
+            rightPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            rightPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 0: Role title
+            rightPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 1: Desc label
+            rightPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 2: Desc input
+            rightPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 3: Perms label
+            rightPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100f)); // 4: CheckedListBox
+            rightPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 5: Save button
 
             lblSelectedRoleTitle = new Label
             {
                 Text = "Select a role to configure permissions",
-                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 11f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(12, 8),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 10)
             };
 
             var lblRoleDesc = new Label
@@ -320,15 +289,15 @@ namespace Bus_Ticket_mgmt.Forms
                 Text = "Role Description:",
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(51, 65, 85),
-                Location = new Point(12, 40),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 4)
             };
             txtRoleDescription = new TextBox
             {
-                Location = new Point(12, 62),
-                Width = 380,
+                Dock = DockStyle.Top,
                 Font = new Font("Segoe UI", 9.5f),
-                MaxLength = 250
+                MaxLength = 250,
+                Margin = new Padding(0, 0, 0, 12)
             };
 
             var lblPerms = new Label
@@ -336,40 +305,32 @@ namespace Bus_Ticket_mgmt.Forms
                 Text = "Assigned Access Permissions:",
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(51, 65, 85),
-                Location = new Point(12, 98),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 6)
             };
 
             clbRolePermissions = new CheckedListBox
             {
-                Location = new Point(12, 120),
-                Size = new Size(380, 210),
+                Dock = DockStyle.Fill,
                 CheckOnClick = true,
                 Font = new Font("Segoe UI", 9.5f),
-                BorderStyle = BorderStyle.FixedSingle
+                BorderStyle = BorderStyle.FixedSingle,
+                IntegralHeight = false,
+                Margin = new Padding(0, 0, 0, 12)
             };
 
-            btnSaveRolePermissions = new Button
-            {
-                Text = "Save Role Permissions",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.White,
-                BackColor = Color.FromArgb(13, 94, 234),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(190, 36),
-                Location = new Point(12, 344),
-                Enabled = false,
-                Cursor = Cursors.Hand
-            };
-            btnSaveRolePermissions.FlatAppearance.BorderSize = 0;
+            btnSaveRolePermissions = CreateAdminActionButton("Save Role Permissions", isPrimary: true);
+            btnSaveRolePermissions.BackColor = Color.FromArgb(13, 94, 234);
+            btnSaveRolePermissions.Enabled = false;
+            btnSaveRolePermissions.Margin = new Padding(0);
             btnSaveRolePermissions.Click += async (_, _) => await SaveSelectedRolePermissionsAsync();
 
-            rightPanel.Controls.Add(lblSelectedRoleTitle);
-            rightPanel.Controls.Add(lblRoleDesc);
-            rightPanel.Controls.Add(txtRoleDescription);
-            rightPanel.Controls.Add(lblPerms);
-            rightPanel.Controls.Add(clbRolePermissions);
-            rightPanel.Controls.Add(btnSaveRolePermissions);
+            rightPanel.Controls.Add(lblSelectedRoleTitle, 0, 0);
+            rightPanel.Controls.Add(lblRoleDesc, 0, 1);
+            rightPanel.Controls.Add(txtRoleDescription, 0, 2);
+            rightPanel.Controls.Add(lblPerms, 0, 3);
+            rightPanel.Controls.Add(clbRolePermissions, 0, 4);
+            rightPanel.Controls.Add(btnSaveRolePermissions, 0, 5);
 
             split.Controls.Add(leftPanel, 0, 0);
             split.Controls.Add(rightPanel, 1, 0);
@@ -380,202 +341,191 @@ namespace Bus_Ticket_mgmt.Forms
         private TabPage BuildTicketBookingTab()
         {
             var page = CreateSettingsTabPage("Ticket & Booking Rules");
-            var card = CreateSectionContainer(page, "Ticket Cancellation, Refund Policies & Booking Rules");
+            var host = CreateScrollableTabHost(page, "Ticket Cancellation, Refund Policies & Booking Rules");
+            var stack = CreateFormStackPanel();
 
             chkAllowCancellation = new CheckBox
             {
-                Text = "Allow passengers and officers to cancel issued tickets",
+                Text = "Allow passengers and ticket officers to cancel issued tickets",
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(24, 52),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 4, 0, 16)
             };
             chkAllowCancellation.CheckedChanged += (_, _) =>
             {
                 numCancelHours.Enabled = chkAllowCancellation.Checked;
             };
-            card.Controls.Add(chkAllowCancellation);
+            stack.Controls.Add(chkAllowCancellation);
 
-            AddNumericRow(
-                card,
+            AddFormControlRow(
+                stack,
                 "Minimum Cancellation Notice Before Departure (Hours, 0–72):",
-                numCancelHours = new NumericUpDown { Minimum = 0, Maximum = 72, Value = 2, Width = 140 },
-                92);
+                numCancelHours = new NumericUpDown { Minimum = 0, Maximum = 72, Value = 2, Width = 150, Font = new Font("Segoe UI", 9.5f) });
 
-            AddNumericRow(
-                card,
+            AddFormControlRow(
+                stack,
                 "Cancellation Refund Fee Deduction (%, 0–50):",
-                numRefundDeduction = new NumericUpDown { Minimum = 0, Maximum = 50, DecimalPlaces = 2, Value = 10, Width = 140 },
-                156);
+                numRefundDeduction = new NumericUpDown { Minimum = 0, Maximum = 50, DecimalPlaces = 2, Value = 10, Width = 150, Font = new Font("Segoe UI", 9.5f) });
 
-            AddNumericRow(
-                card,
+            AddFormControlRow(
+                stack,
                 "Unpaid Seat Hold Window (Minutes, 5–60):",
-                numHoldMinutes = new NumericUpDown { Minimum = 5, Maximum = 60, Value = 15, Width = 140 },
-                220);
+                numHoldMinutes = new NumericUpDown { Minimum = 5, Maximum = 60, Value = 15, Width = 150, Font = new Font("Segoe UI", 9.5f) });
 
-            AddNumericRow(
-                card,
+            AddFormControlRow(
+                stack,
                 "Maximum Seats Allowed Per Booking (1–10):",
-                numMaxSeatsPerBooking = new NumericUpDown { Minimum = 1, Maximum = 10, Value = 5, Width = 140 },
-                284);
+                numMaxSeatsPerBooking = new NumericUpDown { Minimum = 1, Maximum = 10, Value = 5, Width = 150, Font = new Font("Segoe UI", 9.5f) });
 
+            host.Controls.Add(stack);
             return page;
         }
 
         private TabPage BuildPaymentSettingsTab()
         {
             var page = CreateSettingsTabPage("Payment Settings");
-            var card = CreateSectionContainer(page, "Supported Payment Methods & Financial Preferences");
+            var host = CreateScrollableTabHost(page, "Supported Payment Methods & Financial Preferences");
+            var stack = CreateFormStackPanel();
 
-            var lblMethods = new Label
+            var methodsPanel = new TableLayoutPanel
             {
-                Text = "Enabled Payment Methods (select at least one):",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(51, 65, 85),
-                Location = new Point(24, 52),
-                AutoSize = true
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 3,
+                BackColor = Color.White,
+                Margin = new Padding(0, 4, 0, 8)
             };
-            card.Controls.Add(lblMethods);
+            methodsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            methodsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-            chkPayCash = new CheckBox { Text = "Cash (Ticket Office Counter)", Location = new Point(24, 82), AutoSize = true, Font = new Font("Segoe UI", 9.5f) };
-            chkPayTelebirr = new CheckBox { Text = "Telebirr (Mobile Money)", Location = new Point(24, 112), AutoSize = true, Font = new Font("Segoe UI", 9.5f) };
-            chkPayCbeBirr = new CheckBox { Text = "CBE Birr (Digital Wallet)", Location = new Point(24, 142), AutoSize = true, Font = new Font("Segoe UI", 9.5f) };
-            chkPayChapa = new CheckBox { Text = "Chapa (Online Gateway)", Location = new Point(280, 82), AutoSize = true, Font = new Font("Segoe UI", 9.5f) };
-            chkPayCard = new CheckBox { Text = "Debit / Credit Card", Location = new Point(280, 112), AutoSize = true, Font = new Font("Segoe UI", 9.5f) };
+            chkPayCash = new CheckBox { Text = "Cash (Ticket Office Counter)", AutoSize = true, Font = new Font("Segoe UI", 9.5f), Margin = new Padding(0, 4, 36, 6) };
+            chkPayTelebirr = new CheckBox { Text = "Telebirr (Mobile Money)", AutoSize = true, Font = new Font("Segoe UI", 9.5f), Margin = new Padding(0, 4, 36, 6) };
+            chkPayCbeBirr = new CheckBox { Text = "CBE Birr (Digital Wallet)", AutoSize = true, Font = new Font("Segoe UI", 9.5f), Margin = new Padding(0, 4, 36, 6) };
+            chkPayChapa = new CheckBox { Text = "Chapa (Online Gateway)", AutoSize = true, Font = new Font("Segoe UI", 9.5f), Margin = new Padding(0, 4, 0, 6) };
+            chkPayCard = new CheckBox { Text = "Debit / Credit Card", AutoSize = true, Font = new Font("Segoe UI", 9.5f), Margin = new Padding(0, 4, 0, 6) };
 
-            card.Controls.AddRange(new Control[] { chkPayCash, chkPayTelebirr, chkPayCbeBirr, chkPayChapa, chkPayCard });
+            methodsPanel.Controls.Add(chkPayCash, 0, 0);
+            methodsPanel.Controls.Add(chkPayChapa, 1, 0);
+            methodsPanel.Controls.Add(chkPayTelebirr, 0, 1);
+            methodsPanel.Controls.Add(chkPayCard, 1, 1);
+            methodsPanel.Controls.Add(chkPayCbeBirr, 0, 2);
 
-            var lblCurrency = new Label
-            {
-                Text = "Default System Currency:",
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(51, 65, 85),
-                Location = new Point(24, 190),
-                AutoSize = true
-            };
+            AddFormControlRow(stack, "Enabled Payment Methods (select at least one):", methodsPanel);
+
             cmbSetCurrency = new ComboBox
             {
-                Location = new Point(24, 212),
                 Width = 180,
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Font = new Font("Segoe UI", 9.5f)
             };
             cmbSetCurrency.Items.AddRange(new object[] { "ETB", "USD" });
+            AddFormControlRow(stack, "Default System Currency:", cmbSetCurrency);
 
-            AddNumericRow(
-                card,
+            AddFormControlRow(
+                stack,
                 "Pending Payment Timeout (Minutes, 5–60):",
-                numPaymentTimeout = new NumericUpDown { Minimum = 5, Maximum = 60, Value = 15, Width = 140 },
-                260);
+                numPaymentTimeout = new NumericUpDown { Minimum = 5, Maximum = 60, Value = 15, Width = 150, Font = new Font("Segoe UI", 9.5f) });
 
             chkAllowRefunds = new CheckBox
             {
                 Text = "Allow refund processing on paid transactions",
                 Font = new Font("Segoe UI", 9.5f),
-                Location = new Point(24, 330),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 8, 0, 4)
             };
+            stack.Controls.Add(chkAllowRefunds);
 
-            card.Controls.Add(lblCurrency);
-            card.Controls.Add(cmbSetCurrency);
-            card.Controls.Add(chkAllowRefunds);
+            host.Controls.Add(stack);
             return page;
         }
 
         private TabPage BuildNotificationSettingsTab()
         {
             var page = CreateSettingsTabPage("Notification Settings");
-            var card = CreateSectionContainer(page, "System Notifications & Alert Preferences");
+            var host = CreateScrollableTabHost(page, "System Notifications & Alert Preferences");
+            var stack = CreateFormStackPanel();
 
             chkNotifyBooking = new CheckBox
             {
                 Text = "Send booking confirmation notifications to passengers",
                 Font = new Font("Segoe UI", 9.5f),
-                Location = new Point(24, 58),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 6, 0, 12)
             };
             chkNotifyPayment = new CheckBox
             {
                 Text = "Send payment receipt and refund status notifications",
                 Font = new Font("Segoe UI", 9.5f),
-                Location = new Point(24, 100),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 12)
             };
             chkNotifyDelay = new CheckBox
             {
                 Text = "Broadcast trip delay and schedule change alerts",
                 Font = new Font("Segoe UI", 9.5f),
-                Location = new Point(24, 142),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 12)
             };
             chkNotifyDriver = new CheckBox
             {
                 Text = "Notify drivers on new trip assignments and updates",
                 Font = new Font("Segoe UI", 9.5f),
-                Location = new Point(24, 184),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 12)
             };
 
-            card.Controls.AddRange(new Control[]
-            {
-                chkNotifyBooking,
-                chkNotifyPayment,
-                chkNotifyDelay,
-                chkNotifyDriver
-            });
+            stack.Controls.Add(chkNotifyBooking);
+            stack.Controls.Add(chkNotifyPayment);
+            stack.Controls.Add(chkNotifyDelay);
+            stack.Controls.Add(chkNotifyDriver);
+
+            host.Controls.Add(stack);
             return page;
         }
 
         private TabPage BuildGeneralPreferencesTab()
         {
             var page = CreateSettingsTabPage("General Preferences");
-            var card = CreateSectionContainer(page, "Application Defaults & Operational Preferences");
+            var host = CreateScrollableTabHost(page, "Application Defaults & Operational Preferences");
+            var stack = CreateFormStackPanel();
 
-            AddNumericRow(
-                card,
+            AddFormControlRow(
+                stack,
                 "Default Table Page Size (10–100 rows):",
-                numDefaultPageSize = new NumericUpDown { Minimum = 10, Maximum = 100, Value = 25, Width = 140 },
-                54);
+                numDefaultPageSize = new NumericUpDown { Minimum = 10, Maximum = 100, Value = 25, Width = 150, Font = new Font("Segoe UI", 9.5f) });
 
-            var lblDateFormat = new Label
-            {
-                Text = "Preferred Date Display Format:",
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(51, 65, 85),
-                Location = new Point(24, 120),
-                AutoSize = true
-            };
             cmbDateFormat = new ComboBox
             {
-                Location = new Point(24, 142),
                 Width = 200,
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Font = new Font("Segoe UI", 9.5f)
             };
             cmbDateFormat.Items.AddRange(new object[] { "yyyy-MM-dd", "dd/MM/yyyy", "MM/dd/yyyy" });
+            AddFormControlRow(stack, "Preferred Date Display Format:", cmbDateFormat);
 
             chkAutoArchive = new CheckBox
             {
                 Text = "Automatically archive departed and completed trips after 24 hours",
                 Font = new Font("Segoe UI", 9.5f),
-                Location = new Point(24, 198),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 8, 0, 12)
             };
 
             chkMaintenanceMode = new CheckBox
             {
-                Text = "Enable system maintenance mode (restricts new bookings while active)",
-                Font = new Font("Segoe UI", 9.5f),
+                Text = "Enable system maintenance mode (pauses new bookings while active)",
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(185, 28, 28),
-                Location = new Point(24, 240),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 8)
             };
 
-            card.Controls.Add(lblDateFormat);
-            card.Controls.Add(cmbDateFormat);
-            card.Controls.Add(chkAutoArchive);
-            card.Controls.Add(chkMaintenanceMode);
+            stack.Controls.Add(chkAutoArchive);
+            stack.Controls.Add(chkMaintenanceMode);
+
+            host.Controls.Add(stack);
             return page;
         }
 
@@ -584,7 +534,8 @@ namespace Bus_Ticket_mgmt.Forms
             var actionBar = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 60,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 BackColor = Color.White,
                 Padding = new Padding(24, 10, 24, 10)
             };
@@ -594,46 +545,54 @@ namespace Bus_Ticket_mgmt.Forms
                 e.Graphics.DrawLine(pen, 0, 0, actionBar.Width, 0);
             };
 
-            btnSaveSettings = new Button
+            var row = new TableLayoutPanel
             {
-                Text = "Save System Configuration",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.White,
-                BackColor = Color.FromArgb(15, 23, 42),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(210, 38),
-                Location = new Point(24, 11),
-                Cursor = Cursors.Hand
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.White,
+                Margin = new Padding(0)
             };
-            btnSaveSettings.FlatAppearance.BorderSize = 0;
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var leftFlow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = false,
+                BackColor = Color.White,
+                Margin = new Padding(0)
+            };
+
+            btnSaveSettings = CreateAdminActionButton("Save System Configuration", isPrimary: true);
+            btnSaveSettings.Margin = new Padding(0, 0, 10, 0);
             btnSaveSettings.Click += async (_, _) => await SaveSystemSettingsAsync();
 
-            btnResetSettings = new Button
-            {
-                Text = "Reset to Defaults",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(51, 65, 85),
-                BackColor = Color.FromArgb(241, 245, 249),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(150, 38),
-                Location = new Point(246, 11),
-                Cursor = Cursors.Hand
-            };
-            btnResetSettings.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            btnResetSettings = CreateAdminActionButton("Reset to Defaults");
+            btnResetSettings.Margin = new Padding(0);
             btnResetSettings.Click += async (_, _) => await ResetSystemSettingsAsync();
+
+            leftFlow.Controls.Add(btnSaveSettings);
+            leftFlow.Controls.Add(btnResetSettings);
 
             lblSettingsLastUpdated = new Label
             {
                 Text = string.Empty,
-                Font = new Font("Segoe UI", 8.5f),
+                Font = new Font("Segoe UI", 8.8f),
                 ForeColor = Color.FromArgb(100, 116, 139),
                 AutoSize = true,
-                Location = new Point(416, 21)
+                Anchor = AnchorStyles.Right,
+                TextAlign = ContentAlignment.MiddleRight,
+                Margin = new Padding(12, 0, 0, 0)
             };
 
-            actionBar.Controls.Add(btnSaveSettings);
-            actionBar.Controls.Add(btnResetSettings);
-            actionBar.Controls.Add(lblSettingsLastUpdated);
+            row.Controls.Add(leftFlow, 0, 0);
+            row.Controls.Add(lblSettingsLastUpdated, 1, 0);
+            actionBar.Controls.Add(row);
             return actionBar;
         }
 
@@ -1073,55 +1032,62 @@ namespace Bus_Ticket_mgmt.Forms
             Padding = new Padding(8)
         };
 
-        private static Panel CreateSectionContainer(TabPage page, string heading)
+        private static Panel CreateScrollableTabHost(TabPage page, string heading)
         {
-            var panel = new Panel
+            var card = new Panel
             {
                 Dock = DockStyle.Fill,
                 BackColor = Color.White,
-                Padding = new Padding(20),
+                Padding = new Padding(24, 20, 24, 20),
                 AutoScroll = true
             };
-            panel.Controls.Add(new Label
+
+            var content = new Panel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                BackColor = Color.White
+            };
+
+            var lblHeading = new Label
             {
                 Text = heading,
                 Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(24, 16),
-                AutoSize = true
-            });
-            page.Controls.Add(panel);
-            return panel;
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Padding = new Padding(0, 0, 0, 14)
+            };
+
+            card.Controls.Add(content);
+            card.Controls.Add(lblHeading);
+            page.Controls.Add(card);
+            return content;
         }
 
-        private static void AddFieldRow(Panel parent, string labelText, TextBox input, int top)
+        private static FlowLayoutPanel CreateFormStackPanel() => new()
         {
-            parent.Controls.Add(new Label
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            BackColor = Color.White,
+            Margin = new Padding(0)
+        };
+
+        private static void AddFormControlRow(FlowLayoutPanel stack, string labelText, Control control)
+        {
+            stack.Controls.Add(new Label
             {
                 Text = labelText,
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(51, 65, 85),
-                Location = new Point(24, top),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 4, 0, 4)
             });
-            input.Location = new Point(24, top + 22);
-            input.Font = new Font("Segoe UI", 9.5f);
-            parent.Controls.Add(input);
-        }
-
-        private static void AddNumericRow(Panel parent, string labelText, NumericUpDown input, int top)
-        {
-            parent.Controls.Add(new Label
-            {
-                Text = labelText,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(51, 65, 85),
-                Location = new Point(24, top),
-                AutoSize = true
-            });
-            input.Location = new Point(24, top + 22);
-            input.Font = new Font("Segoe UI", 9.5f);
-            parent.Controls.Add(input);
+            control.Margin = new Padding(0, 0, 0, 14);
+            stack.Controls.Add(control);
         }
 
         private static decimal ClampNumeric(NumericUpDown control, decimal value)

@@ -257,7 +257,7 @@ namespace Bus_Ticket_mgmt.Forms
                 {
                     btn.BackColor = Color.FromArgb(226, 232, 240);
                     btn.ForeColor = Color.FromArgb(15, 23, 42);
-                    btn.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+                    btn.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
                     btn.FlatAppearance.BorderSize = 2;
                     btn.FlatAppearance.BorderColor = Color.FromArgb(15, 23, 42);
                 }
@@ -265,7 +265,7 @@ namespace Bus_Ticket_mgmt.Forms
                 {
                     btn.BackColor = Color.White;
                     btn.ForeColor = Color.FromArgb(30, 41, 59);
-                    btn.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+                    btn.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
                     btn.FlatAppearance.BorderSize = 2;
                     btn.FlatAppearance.BorderColor = Color.FromArgb(148, 163, 184);
                 }
@@ -1929,6 +1929,197 @@ namespace Bus_Ticket_mgmt.Forms
 
         #endregion
 
+        private static Panel BuildAdminPageHeader(
+            string titleText,
+            string subtitleText,
+            params Button[] rightButtons)
+        {
+            var header = new Panel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.White,
+                Padding = new Padding(24, 14, 24, 14)
+            };
+            header.Paint += (s, e) =>
+            {
+                using var pen = new Pen(Color.FromArgb(226, 232, 240), 1);
+                e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
+            };
+
+            var layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.White,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var textStack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 2,
+                BackColor = Color.White,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+            textStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            textStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            textStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            textStack.Controls.Add(new Label
+            {
+                Text = titleText,
+                Font = new Font("Segoe UI", 15f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42),
+                AutoSize = true,
+                Margin = new Padding(0, 0, 12, 4)
+            }, 0, 0);
+
+            textStack.Controls.Add(new Label
+            {
+                Text = subtitleText,
+                Font = new Font("Segoe UI", 9f),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                AutoSize = true,
+                Margin = new Padding(0, 0, 12, 0)
+            }, 0, 1);
+
+            layout.Controls.Add(textStack, 0, 0);
+
+            if (rightButtons.Length > 0)
+            {
+                var actionFlow = new FlowLayoutPanel
+                {
+                    AutoSize = true,
+                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                    FlowDirection = FlowDirection.LeftToRight,
+                    WrapContents = false,
+                    Anchor = AnchorStyles.Right,
+                    BackColor = Color.White,
+                    Margin = new Padding(8, 2, 0, 2)
+                };
+                foreach (var btn in rightButtons)
+                {
+                    btn.Margin = new Padding(8, 0, 0, 0);
+                    actionFlow.Controls.Add(btn);
+                }
+                layout.Controls.Add(actionFlow, 1, 0);
+            }
+
+            header.Controls.Add(layout);
+            return header;
+        }
+
+        private static (Panel Card, Label ValueLabel, Label SubtitleLabel) CreateAdminMetricCard(
+            string title,
+            string initialValue,
+            string subtitle,
+            Color accentColor)
+        {
+            var card = new Panel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.White,
+                Margin = new Padding(5, 0, 5, 0),
+                Padding = new Padding(16, 12, 12, 12)
+            };
+            card.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                var bounds = new Rectangle(0, 0, card.Width - 1, card.Height - 1);
+                using var path = CardPanel.GetRoundedRectanglePath(bounds, 8);
+                using var fill = new SolidBrush(Color.White);
+                using var border = new Pen(Color.FromArgb(226, 232, 240), 1);
+                e.Graphics.FillPath(fill, path);
+                e.Graphics.DrawPath(border, path);
+
+                using var accent = new SolidBrush(accentColor);
+                e.Graphics.FillRectangle(accent, 0, 12, 4, Math.Max(12, card.Height - 24));
+            };
+
+            var stack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 3,
+                BackColor = Color.White,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+            stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var lblTitle = new Label
+            {
+                Text = title,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 4)
+            };
+            var lblValue = new Label
+            {
+                Text = initialValue,
+                Font = new Font("Segoe UI", 14.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42),
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 4)
+            };
+            var lblSub = new Label
+            {
+                Text = subtitle,
+                Font = new Font("Segoe UI", 8.2f),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                AutoSize = true,
+                Margin = new Padding(0)
+            };
+
+            stack.Controls.Add(lblTitle, 0, 0);
+            stack.Controls.Add(lblValue, 0, 1);
+            stack.Controls.Add(lblSub, 0, 2);
+            card.Controls.Add(stack);
+
+            return (card, lblValue, lblSub);
+        }
+
+        private static Button CreateAdminActionButton(string text, bool isPrimary = false)
+        {
+            var btn = new Button
+            {
+                Text = text,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(14, 7, 14, 7),
+                MinimumSize = new Size(105, 36),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = isPrimary ? Color.FromArgb(15, 23, 42) : Color.FromArgb(241, 245, 249),
+                ForeColor = isPrimary ? Color.White : Color.FromArgb(30, 41, 59),
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            if (isPrimary) btn.FlatAppearance.BorderSize = 0;
+            else btn.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            return btn;
+        }
+
         private void LayoutSidebarButtons()
         {
             if (panelSidebarNav == null || panelSidebarBottom == null) return;
@@ -1946,9 +2137,9 @@ namespace Bus_Ticket_mgmt.Forms
 
             int marginX = 14;
             int btnWidth = Math.Max(200, sideWidth - (marginX * 2));
-            int startY = 36;
-            int btnHeight = 60;
-            int constantSpacing = 20; // Increased button size and wider 20px gap
+            int startY = 30;
+            int btnHeight = 48;
+            int constantSpacing = 12;
 
             for (int i = 0; i < navButtons.Length; i++)
             {
@@ -1961,8 +2152,8 @@ namespace Bus_Ticket_mgmt.Forms
                 btn.FlatStyle = FlatStyle.Flat;
                 btn.FlatAppearance.BorderSize = 2;
                 btn.FlatAppearance.BorderColor = (btn == btnNavDashboard) ? Color.FromArgb(15, 23, 42) : Color.FromArgb(148, 163, 184);
-                btn.Padding = new Padding(20, 0, 0, 0);
-                btn.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+                btn.Padding = new Padding(18, 0, 0, 0);
+                btn.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
                 btn.TextAlign = ContentAlignment.MiddleLeft;
                 btn.Cursor = Cursors.Hand;
             }
@@ -2138,6 +2329,21 @@ namespace Bus_Ticket_mgmt.Forms
         }
 
         private void lblPortalTitle_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void cardValidTickets_Paint(object sender, PaintEventArgs e)
+        {
+
+        }
+
+        private void btnNavUsers_Click_1(object sender, EventArgs e)
+        {
+
+        }
+
+        private void btnNavBuses_Click_1(object sender, EventArgs e)
         {
 
         }

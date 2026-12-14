@@ -33,84 +33,65 @@ namespace Bus_Ticket_mgmt.Forms
                 Visible = false
             };
 
-            // 1. Header
-            Panel header = new Panel { Dock = DockStyle.Top, Height = 56, BackColor = Color.White, Padding = new Padding(24, 8, 24, 8) };
-            header.Paint += (s, e) =>
-            {
-                using (Pen pen = new Pen(Color.FromArgb(226, 232, 240), 1))
-                {
-                    e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
-                }
-            };
-
-            Label title = new Label
-            {
-                Text = "Trip & Schedule Management",
-                Font = new Font("Segoe UI", 16f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(24, 12),
-                AutoSize = true
-            };
-
-            Button btnAddTripTop = new Button
-            {
-                Text = "Schedule New Trip",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.White,
-                BackColor = Color.FromArgb(15, 23, 42),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(190, 36),
-                Location = new Point(header.Width - 215, 10),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Cursor = Cursors.Hand
-            };
-            btnAddTripTop.FlatAppearance.BorderSize = 0;
+            var btnAddTripTop = CreateAdminActionButton("+ Schedule New Trip", isPrimary: true);
             btnAddTripTop.Click += (s, e) => OpenNewTripDialog();
 
-            header.Controls.Add(title);
-            header.Controls.Add(btnAddTripTop);
+            var header = BuildAdminPageHeader(
+                "Trip & Schedule Management",
+                "Schedule bus departures, assign drivers, and monitor real-time trip statuses.",
+                btnAddTripTop);
 
-            // 2. Metrics Bar
-            FlowLayoutPanel flowMetrics = new FlowLayoutPanel
+            // 2. Metrics Bar (DPI-safe 4-column AutoSize grid)
+            var flowMetrics = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 100,
-                Padding = new Padding(16, 8, 16, 8),
-                BackColor = Color.FromArgb(248, 250, 252),
-                WrapContents = false
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 4,
+                RowCount = 1,
+                Padding = new Padding(19, 12, 19, 4),
+                BackColor = Color.FromArgb(248, 250, 252)
             };
+            for (int i = 0; i < 4; i++)
+            {
+                flowMetrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+            }
+            flowMetrics.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            var (m1, c1, l1) = CreateMetricCard("Total Trips", "0", "All system schedules", Color.FromArgb(13, 94, 234));
+            var (m1, l1, _) = CreateAdminMetricCard("Total Trips", "0", "All system schedules", Color.FromArgb(13, 94, 234));
             lblTripMetricTotalVal = l1;
-            flowMetrics.Controls.Add(m1);
 
-            var (m2, c2, l2) = CreateMetricCard("Scheduled / Boarding", "0", "Awaiting departure", Color.FromArgb(16, 185, 129));
+            var (m2, l2, _) = CreateAdminMetricCard("Scheduled / Boarding", "0", "Awaiting departure", Color.FromArgb(16, 185, 129));
             lblTripMetricScheduledVal = l2;
-            flowMetrics.Controls.Add(m2);
 
-            var (m3, c3, l3) = CreateMetricCard("On Route / Departed", "0", "Currently en route", Color.FromArgb(99, 102, 241));
+            var (m3, l3, _) = CreateAdminMetricCard("On Route / Departed", "0", "Currently en route", Color.FromArgb(99, 102, 241));
             lblTripMetricOnRouteVal = l3;
-            flowMetrics.Controls.Add(m3);
 
-            var (m4, c4, l4) = CreateMetricCard("Delayed / Need Attention", "0", "Impacted schedules", Color.FromArgb(245, 158, 11));
+            var (m4, l4, _) = CreateAdminMetricCard("Delayed / Attention", "0", "Impacted schedules", Color.FromArgb(245, 158, 11));
             lblTripMetricDelayedVal = l4;
-            flowMetrics.Controls.Add(m4);
+
+            flowMetrics.Controls.Add(m1, 0, 0);
+            flowMetrics.Controls.Add(m2, 1, 0);
+            flowMetrics.Controls.Add(m3, 2, 0);
+            flowMetrics.Controls.Add(m4, 3, 0);
 
             // 3. Toolbar (Search, Filter, Date)
-            Panel toolbar = new Panel
+            var toolbar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 56,
-                Padding = new Padding(24, 8, 24, 8),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                Padding = new Padding(24, 8, 24, 6),
                 BackColor = Color.FromArgb(248, 250, 252)
             };
 
             txtSearchTrips = new TextBox
             {
-                Font = new Font("Segoe UI", 10f),
+                Font = new Font("Segoe UI", 9.5f),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(24, 12),
                 Width = 260,
+                Margin = new Padding(0, 4, 10, 4),
                 PlaceholderText = "Search trip, route, bus, driver..."
             };
             txtSearchTrips.TextChanged += (s, e) => PopulateTripsList();
@@ -119,8 +100,8 @@ namespace Bus_Ticket_mgmt.Forms
             {
                 Font = new Font("Segoe UI", 9.5f),
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Location = new Point(296, 12),
-                Width = 150
+                Width = 150,
+                Margin = new Padding(0, 4, 10, 4)
             };
             cmbTripStatusFilter.Items.AddRange(new object[] { "All Statuses", "Scheduled", "Boarding", "On Route", "Departed", "Delayed", "Completed", "Cancelled" });
             cmbTripStatusFilter.SelectedIndex = 0;
@@ -130,8 +111,8 @@ namespace Bus_Ticket_mgmt.Forms
             {
                 Text = "Filter Date:",
                 Font = new Font("Segoe UI", 9f),
-                Location = new Point(460, 15),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 7, 6, 4)
             };
             chkEnableTripDate.CheckedChanged += (s, e) => { dtpTripDateFilter.Enabled = chkEnableTripDate.Checked; PopulateTripsList(); };
 
@@ -139,22 +120,16 @@ namespace Bus_Ticket_mgmt.Forms
             {
                 Format = DateTimePickerFormat.Short,
                 Font = new Font("Segoe UI", 9.5f),
-                Location = new Point(555, 12),
                 Width = 120,
-                Enabled = false
+                Enabled = false,
+                Margin = new Padding(0, 4, 10, 4)
             };
             dtpTripDateFilter.ValueChanged += (s, e) => { if (chkEnableTripDate.Checked) PopulateTripsList(); };
 
-            Button btnReset = new Button
-            {
-                Text = "Reset Filters",
-                Font = new Font("Segoe UI", 9f),
-                BackColor = Color.FromArgb(241, 245, 249),
-                FlatStyle = FlatStyle.Flat,
-                Location = new Point(690, 11),
-                Size = new Size(100, 28)
-            };
-            btnReset.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            var btnReset = CreateAdminActionButton("Reset Filters");
+            btnReset.MinimumSize = new Size(105, 32);
+            btnReset.Padding = new Padding(10, 4, 10, 4);
+            btnReset.Margin = new Padding(0, 2, 14, 4);
             btnReset.Click += (s, e) =>
             {
                 txtSearchTrips.Text = "";
@@ -168,9 +143,8 @@ namespace Bus_Ticket_mgmt.Forms
                 Text = "Showing 0 trips",
                 Font = new Font("Segoe UI", 9f),
                 ForeColor = Color.FromArgb(100, 116, 139),
-                Location = new Point(toolbar.Width - 160, 16),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 8, 0, 4)
             };
 
             toolbar.Controls.Add(txtSearchTrips);
@@ -184,7 +158,7 @@ namespace Bus_Ticket_mgmt.Forms
             Panel gridContainer = new Panel
             {
                 Dock = DockStyle.Fill,
-                Padding = new Padding(24, 8, 24, 8),
+                Padding = new Padding(24, 6, 24, 10),
                 BackColor = Color.FromArgb(248, 250, 252)
             };
 
@@ -192,7 +166,8 @@ namespace Bus_Ticket_mgmt.Forms
             {
                 Dock = DockStyle.Fill,
                 BackgroundColor = Color.White,
-                BorderStyle = BorderStyle.None,
+                BorderStyle = BorderStyle.FixedSingle,
+                GridColor = Color.FromArgb(226, 232, 240),
                 RowHeadersVisible = false,
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 MultiSelect = false,
@@ -200,8 +175,10 @@ namespace Bus_Ticket_mgmt.Forms
                 AllowUserToDeleteRows = false,
                 ReadOnly = true,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                EnableHeadersVisualStyles = false
+                EnableHeadersVisualStyles = false,
+                RowTemplate = { Height = 36 }
             };
+            dgvTripSchedules.ColumnHeadersHeight = 38;
             dgvTripSchedules.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(241, 245, 249);
             dgvTripSchedules.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(30, 41, 59);
             dgvTripSchedules.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9.2f, FontStyle.Bold);
@@ -212,12 +189,14 @@ namespace Bus_Ticket_mgmt.Forms
             gridContainer.Controls.Add(dgvTripSchedules);
 
             // 5. Bottom Action Bar
-            Panel actionBar = new Panel
+            var actionBar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Bottom,
-                Height = 60,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
                 BackColor = Color.White,
-                Padding = new Padding(24, 8, 24, 8)
+                Padding = new Padding(24, 10, 24, 10)
             };
             actionBar.Paint += (s, e) =>
             {
@@ -227,46 +206,16 @@ namespace Bus_Ticket_mgmt.Forms
                 }
             };
 
-            Button btnUpdateStatus = new Button
-            {
-                Text = "Update Trip Status",
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 41, 59),
-                BackColor = Color.FromArgb(241, 245, 249),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(185, 42),
-                Location = new Point(24, 8),
-                Cursor = Cursors.Hand
-            };
-            btnUpdateStatus.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            var btnUpdateStatus = CreateAdminActionButton("Update Trip Status");
+            btnUpdateStatus.Margin = new Padding(0, 0, 10, 4);
             btnUpdateStatus.Click += (s, e) => UpdateSelectedTripStatus();
 
-            Button btnViewManifest = new Button
-            {
-                Text = "View Trip Manifest",
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 41, 59),
-                BackColor = Color.FromArgb(241, 245, 249),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(185, 42),
-                Location = new Point(230, 8),
-                Cursor = Cursors.Hand
-            };
-            btnViewManifest.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            var btnViewManifest = CreateAdminActionButton("View Trip Manifest");
+            btnViewManifest.Margin = new Padding(0, 0, 10, 4);
             btnViewManifest.Click += (s, e) => ViewSelectedTripManifest();
 
-            Button btnCancelTrip = new Button
-            {
-                Text = "Cancel Trip",
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(51, 65, 85),
-                BackColor = Color.FromArgb(241, 245, 249),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(165, 42),
-                Location = new Point(436, 8),
-                Cursor = Cursors.Hand
-            };
-            btnCancelTrip.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            var btnCancelTrip = CreateAdminActionButton("Cancel Trip");
+            btnCancelTrip.Margin = new Padding(0, 0, 10, 4);
             btnCancelTrip.Click += (s, e) => CancelSelectedTrip();
 
             actionBar.Controls.Add(btnUpdateStatus);
@@ -619,47 +568,6 @@ namespace Bus_Ticket_mgmt.Forms
                 MessageBox.Show($"Trip {tripId} has been marked as Cancelled.", "Trip Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 PopulateTripsList();
             }
-        }
-
-        private (Panel Card, Color Bg, Label ValLabel) CreateMetricCard(string title, string initialVal, string subtitle, Color accentColor)
-        {
-            Panel card = new Panel
-            {
-                Size = new Size(224, 84),
-                BackColor = Color.White,
-                Margin = new Padding(0, 0, 14, 0)
-            };
-            card.Paint += (s, e) =>
-            {
-                using (GraphicsPath p = CardPanel.GetRoundedRectanglePath(new Rectangle(0, 0, card.Width - 1, card.Height - 1), 8))
-                {
-                    using (SolidBrush b = new SolidBrush(Color.White)) e.Graphics.FillPath(b, p);
-                    using (Pen pen = new Pen(Color.FromArgb(226, 232, 240), 1)) e.Graphics.DrawPath(pen, p);
-                }
-            };
-
-            Label val = new Label
-            {
-                Text = initialVal,
-                Font = new Font("Segoe UI", 18f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(16, 12),
-                AutoSize = true
-            };
-
-            Label lblTitle = new Label
-            {
-                Text = title,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(71, 85, 105),
-                Location = new Point(16, 50),
-                AutoSize = true
-            };
-
-            card.Controls.Add(val);
-            card.Controls.Add(lblTitle);
-
-            return (card, accentColor, val);
         }
     }
 }

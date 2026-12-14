@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -32,8 +31,7 @@ namespace Bus_Ticket_mgmt.Forms
         private Label lblPayMetricDigitalSub = null!;
         private Label lblPayMetricRefundVal = null!;
         private Label lblPayMetricRefundSub = null!;
-        private Label lblPayMetricStatusVal = null!;
-        private Label lblPayMetricStatusSub = null!;
+        private Label lblPayStatusSummary = null!;
         private Label lblPaymentsCount = null!;
 
         private List<PaymentRecord> _cachedPayments = new();
@@ -51,9 +49,24 @@ namespace Bus_Ticket_mgmt.Forms
             };
             panelPaymentManagement.Disposed += (_, _) => _paymentStatusBoldFont?.Dispose();
 
-            var header = BuildPaymentHeader();
+            btnViewRefundedOnly = CreateAdminActionButton("View Refunded");
+            btnViewRefundedOnly.BackColor = Color.FromArgb(254, 242, 242);
+            btnViewRefundedOnly.ForeColor = Color.FromArgb(185, 28, 28);
+            btnViewRefundedOnly.FlatAppearance.BorderColor = Color.FromArgb(252, 165, 165);
+            btnViewRefundedOnly.Click += (s, e) => ToggleRefundedOnlyFilter();
+
+            btnRefreshPayments = CreateAdminActionButton("Refresh", isPrimary: true);
+            btnRefreshPayments.Click += async (s, e) => await LoadPaymentsFromDatabaseAsync();
+
+            var header = BuildAdminPageHeader(
+                "Payment & Revenue Monitoring",
+                "Audit all payment transactions, Cash vs Digital channels, statuses, and refunds.",
+                btnViewRefundedOnly,
+                btnRefreshPayments);
+
             var metricsBar = BuildPaymentMetricsBar();
             var toolbar = BuildPaymentToolbar();
+            var statusStrip = BuildPaymentStatusStrip();
 
             progressPayments = new ProgressBar
             {
@@ -67,10 +80,11 @@ namespace Bus_Ticket_mgmt.Forms
             var gridContainer = BuildPaymentGrid();
             var actionBar = BuildPaymentActionBar();
 
-            // WinForms Dock order: Fill first, Bottom second, Tops in bottom-to-top reverse order.
+            // WinForms Dock order: Fill first, Bottom second, Tops in reverse order.
             panelPaymentManagement.Controls.Add(gridContainer);
             panelPaymentManagement.Controls.Add(actionBar);
             panelPaymentManagement.Controls.Add(progressPayments);
+            panelPaymentManagement.Controls.Add(statusStrip);
             panelPaymentManagement.Controls.Add(toolbar);
             panelPaymentManagement.Controls.Add(metricsBar);
             panelPaymentManagement.Controls.Add(header);
@@ -78,213 +92,61 @@ namespace Bus_Ticket_mgmt.Forms
             this.panelMain.Controls.Add(panelPaymentManagement);
         }
 
-        private Panel BuildPaymentHeader()
-        {
-            var header = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 64,
-                BackColor = Color.White,
-                Padding = new Padding(24, 10, 24, 10)
-            };
-            header.Paint += (s, e) =>
-            {
-                using var pen = new Pen(Color.FromArgb(226, 232, 240), 1);
-                e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
-            };
-
-            var titleStack = new Panel { Dock = DockStyle.Left, Width = 520, BackColor = Color.White };
-            var title = new Label
-            {
-                Text = "Payment & Revenue Monitoring",
-                Font = new Font("Segoe UI", 15f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(0, 0),
-                AutoSize = true
-            };
-            var subtitle = new Label
-            {
-                Text = "Audit transactions, monitor statuses, and track Cash, Digital, and Refund totals.",
-                Font = new Font("Segoe UI", 9f),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Location = new Point(0, 27),
-                AutoSize = true
-            };
-            titleStack.Controls.Add(title);
-            titleStack.Controls.Add(subtitle);
-
-            var headerActions = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Right,
-                Width = 310,
-                FlowDirection = FlowDirection.RightToLeft,
-                WrapContents = false,
-                Padding = new Padding(0, 4, 0, 0),
-                BackColor = Color.White
-            };
-
-            btnRefreshPayments = new Button
-            {
-                Text = "Refresh",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.White,
-                BackColor = Color.FromArgb(15, 23, 42),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(110, 36),
-                Margin = new Padding(8, 0, 0, 0),
-                Cursor = Cursors.Hand
-            };
-            btnRefreshPayments.FlatAppearance.BorderSize = 0;
-            btnRefreshPayments.Click += async (s, e) => await LoadPaymentsFromDatabaseAsync();
-
-            btnViewRefundedOnly = new Button
-            {
-                Text = "View Refunded",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(185, 28, 28),
-                BackColor = Color.FromArgb(254, 242, 242),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(145, 36),
-                Margin = new Padding(0),
-                Cursor = Cursors.Hand
-            };
-            btnViewRefundedOnly.FlatAppearance.BorderColor = Color.FromArgb(252, 165, 165);
-            btnViewRefundedOnly.Click += (s, e) => ToggleRefundedOnlyFilter();
-
-            headerActions.Controls.Add(btnRefreshPayments);
-            headerActions.Controls.Add(btnViewRefundedOnly);
-
-            header.Controls.Add(titleStack);
-            header.Controls.Add(headerActions);
-            return header;
-        }
-
         private TableLayoutPanel BuildPaymentMetricsBar()
         {
             var metricsBar = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 104,
-                ColumnCount = 5,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 4,
                 RowCount = 1,
-                Padding = new Padding(20, 10, 20, 6),
+                Padding = new Padding(19, 12, 19, 4),
                 BackColor = Color.FromArgb(248, 250, 252)
             };
 
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 4; i++)
             {
-                metricsBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
+                metricsBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
             }
-            metricsBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            metricsBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            var (cTotal, vTotal, sTotal) = CreatePaymentMetricCard(
+            var (cTotal, vTotal, sTotal) = CreateAdminMetricCard(
                 "Total Revenue Collected", "0.00 ETB", "Successful payments (net)", Color.FromArgb(16, 185, 129));
             lblPayMetricTotalVal = vTotal;
             lblPayMetricTotalSub = sTotal;
 
-            var (cCash, vCash, sCash) = CreatePaymentMetricCard(
-                "Cash Collected", "0.00 ETB", "0 cash transactions", Color.FromArgb(13, 94, 234));
+            var (cCash, vCash, sCash) = CreateAdminMetricCard(
+                "Cash Payments", "0.00 ETB", "0 cash transactions", Color.FromArgb(13, 94, 234));
             lblPayMetricCashVal = vCash;
             lblPayMetricCashSub = sCash;
 
-            var (cDigital, vDigital, sDigital) = CreatePaymentMetricCard(
-                "Digital Collected", "0.00 ETB", "Telebirr / CBE Birr / Card", Color.FromArgb(99, 102, 241));
+            var (cDigital, vDigital, sDigital) = CreateAdminMetricCard(
+                "Digital Payments", "0.00 ETB", "Telebirr / CBE / Chapa / Card", Color.FromArgb(99, 102, 241));
             lblPayMetricDigitalVal = vDigital;
             lblPayMetricDigitalSub = sDigital;
 
-            var (cRefund, vRefund, sRefund) = CreatePaymentMetricCard(
+            var (cRefund, vRefund, sRefund) = CreateAdminMetricCard(
                 "Refunded Payments", "0.00 ETB", "0 refunded transactions", Color.FromArgb(239, 68, 68));
             lblPayMetricRefundVal = vRefund;
             lblPayMetricRefundSub = sRefund;
-
-            var (cStatus, vStatus, sStatus) = CreatePaymentMetricCard(
-                "Status Monitor", "0 / 0 / 0", "Paid · Pending · Failed", Color.FromArgb(245, 158, 11));
-            lblPayMetricStatusVal = vStatus;
-            lblPayMetricStatusSub = sStatus;
 
             metricsBar.Controls.Add(cTotal, 0, 0);
             metricsBar.Controls.Add(cCash, 1, 0);
             metricsBar.Controls.Add(cDigital, 2, 0);
             metricsBar.Controls.Add(cRefund, 3, 0);
-            metricsBar.Controls.Add(cStatus, 4, 0);
             return metricsBar;
         }
 
-        private static (Panel Card, Label ValueLabel, Label SubtitleLabel) CreatePaymentMetricCard(
-            string title,
-            string initialVal,
-            string subtitle,
-            Color accentColor)
+        private FlowLayoutPanel BuildPaymentToolbar()
         {
-            var card = new Panel
-            {
-                Dock = DockStyle.Fill,
-                BackColor = Color.White,
-                Margin = new Padding(4, 0, 4, 0),
-                Padding = new Padding(14, 10, 10, 8)
-            };
-            card.Paint += (s, e) =>
-            {
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                var bounds = new Rectangle(0, 0, card.Width - 1, card.Height - 1);
-                using var path = CardPanel.GetRoundedRectanglePath(bounds, 8);
-                using var fill = new SolidBrush(Color.White);
-                using var border = new Pen(Color.FromArgb(226, 232, 240), 1);
-                e.Graphics.FillPath(fill, path);
-                e.Graphics.DrawPath(border, path);
-
-                using var accentBrush = new SolidBrush(accentColor);
-                e.Graphics.FillRectangle(accentBrush, 0, 12, 4, Math.Max(12, card.Height - 24));
-            };
-
-            var lblTitle = new Label
-            {
-                Text = title,
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Location = new Point(14, 8),
-                AutoSize = true
-            };
-
-            var lblValue = new Label
-            {
-                Text = initialVal,
-                Font = new Font("Segoe UI", 14f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(14, 28),
-                AutoSize = true
-            };
-
-            var lblSub = new Label
-            {
-                Text = subtitle,
-                Font = new Font("Segoe UI", 8f),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Location = new Point(14, 58),
-                AutoSize = true
-            };
-
-            card.Controls.Add(lblTitle);
-            card.Controls.Add(lblValue);
-            card.Controls.Add(lblSub);
-            return (card, lblValue, lblSub);
-        }
-
-        private Panel BuildPaymentToolbar()
-        {
-            var toolbar = new Panel
+            var toolbar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 56,
-                Padding = new Padding(24, 10, 24, 6),
-                BackColor = Color.FromArgb(248, 250, 252)
-            };
-
-            var controlsFlow = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                WrapContents = false,
-                AutoScroll = true,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                Padding = new Padding(24, 8, 24, 4),
                 BackColor = Color.FromArgb(248, 250, 252)
             };
 
@@ -293,7 +155,7 @@ namespace Bus_Ticket_mgmt.Forms
                 Font = new Font("Segoe UI", 9.5f),
                 ForeColor = Color.FromArgb(15, 23, 42),
                 Width = 250,
-                Margin = new Padding(0, 2, 10, 0),
+                Margin = new Padding(0, 4, 10, 4),
                 PlaceholderText = "Search txn ID, passenger, or ticket #..."
             };
             txtSearchPayments.TextChanged += (s, e) => ApplyPaymentFilters();
@@ -302,8 +164,8 @@ namespace Bus_Ticket_mgmt.Forms
             {
                 Font = new Font("Segoe UI", 9.5f),
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Width = 135,
-                Margin = new Padding(0, 2, 10, 0)
+                Width = 140,
+                Margin = new Padding(0, 4, 10, 4)
             };
             cmbPaymentMethodFilter.Items.AddRange(new object[]
             {
@@ -322,8 +184,8 @@ namespace Bus_Ticket_mgmt.Forms
             {
                 Font = new Font("Segoe UI", 9.5f),
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Width = 130,
-                Margin = new Padding(0, 2, 10, 0)
+                Width = 135,
+                Margin = new Padding(0, 4, 10, 4)
             };
             cmbPaymentStatusFilter.Items.AddRange(new object[]
             {
@@ -345,8 +207,8 @@ namespace Bus_Ticket_mgmt.Forms
             {
                 Font = new Font("Segoe UI", 9.5f),
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Width = 128,
-                Margin = new Padding(0, 2, 8, 0)
+                Width = 135,
+                Margin = new Padding(0, 4, 8, 4)
             };
             cmbPaymentDateFilter.Items.AddRange(new object[]
             {
@@ -369,47 +231,69 @@ namespace Bus_Ticket_mgmt.Forms
             {
                 Format = DateTimePickerFormat.Short,
                 Font = new Font("Segoe UI", 9.5f),
-                Width = 112,
+                Width = 120,
                 Value = DateTime.Today,
                 Enabled = false,
                 Visible = false,
-                Margin = new Padding(0, 2, 10, 0)
+                Margin = new Padding(0, 4, 10, 4)
             };
             dtpPaymentDate.ValueChanged += (s, e) => ApplyPaymentFilters();
 
-            var btnResetFilters = new Button
-            {
-                Text = "Reset Filters",
-                Font = new Font("Segoe UI", 9f),
-                ForeColor = Color.FromArgb(51, 65, 85),
-                BackColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(96, 28),
-                Margin = new Padding(0, 1, 12, 0),
-                Cursor = Cursors.Hand
-            };
-            btnResetFilters.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            var btnResetFilters = CreateAdminActionButton("Reset Filters");
+            btnResetFilters.MinimumSize = new Size(105, 32);
+            btnResetFilters.Padding = new Padding(10, 4, 10, 4);
+            btnResetFilters.Margin = new Padding(0, 2, 10, 4);
             btnResetFilters.Click += (s, e) => ResetPaymentFilters();
+
+            toolbar.Controls.Add(txtSearchPayments);
+            toolbar.Controls.Add(cmbPaymentMethodFilter);
+            toolbar.Controls.Add(cmbPaymentStatusFilter);
+            toolbar.Controls.Add(cmbPaymentDateFilter);
+            toolbar.Controls.Add(dtpPaymentDate);
+            toolbar.Controls.Add(btnResetFilters);
+            return toolbar;
+        }
+
+        private Panel BuildPaymentStatusStrip()
+        {
+            var strip = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                Padding = new Padding(24, 2, 24, 6),
+                BackColor = Color.FromArgb(248, 250, 252)
+            };
+            strip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65f));
+            strip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35f));
+            strip.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            lblPayStatusSummary = new Label
+            {
+                Text = "Status Monitor:  Paid: 0   •   Pending: 0   •   Failed: 0   •   Refunded: 0",
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(51, 65, 85),
+                AutoSize = true,
+                Dock = DockStyle.Left,
+                Margin = new Padding(0)
+            };
 
             lblPaymentsCount = new Label
             {
                 Text = "Showing 0 of 0 transactions",
-                Font = new Font("Segoe UI", 9f),
+                Font = new Font("Segoe UI", 8.8f),
                 ForeColor = Color.FromArgb(100, 116, 139),
                 AutoSize = true,
-                Margin = new Padding(4, 7, 0, 0)
+                Dock = DockStyle.Right,
+                TextAlign = ContentAlignment.MiddleRight,
+                Margin = new Padding(0)
             };
 
-            controlsFlow.Controls.Add(txtSearchPayments);
-            controlsFlow.Controls.Add(cmbPaymentMethodFilter);
-            controlsFlow.Controls.Add(cmbPaymentStatusFilter);
-            controlsFlow.Controls.Add(cmbPaymentDateFilter);
-            controlsFlow.Controls.Add(dtpPaymentDate);
-            controlsFlow.Controls.Add(btnResetFilters);
-            controlsFlow.Controls.Add(lblPaymentsCount);
-
-            toolbar.Controls.Add(controlsFlow);
-            return toolbar;
+            strip.Controls.Add(lblPayStatusSummary, 0, 0);
+            strip.Controls.Add(lblPaymentsCount, 1, 0);
+            return strip;
         }
 
         private Panel BuildPaymentGrid()
@@ -417,7 +301,7 @@ namespace Bus_Ticket_mgmt.Forms
             var gridContainer = new Panel
             {
                 Dock = DockStyle.Fill,
-                Padding = new Padding(24, 6, 24, 8),
+                Padding = new Padding(24, 4, 24, 10),
                 BackColor = Color.FromArgb(248, 250, 252)
             };
 
@@ -436,9 +320,9 @@ namespace Bus_Ticket_mgmt.Forms
                 ReadOnly = true,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
                 EnableHeadersVisualStyles = false,
-                RowTemplate = { Height = 34 }
+                RowTemplate = { Height = 36 }
             };
-            dgvPayments.ColumnHeadersHeight = 36;
+            dgvPayments.ColumnHeadersHeight = 38;
             dgvPayments.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(241, 245, 249);
             dgvPayments.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(30, 41, 59);
             dgvPayments.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
@@ -464,9 +348,10 @@ namespace Bus_Ticket_mgmt.Forms
             var actionBar = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 58,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 BackColor = Color.White,
-                Padding = new Padding(24, 9, 24, 9)
+                Padding = new Padding(24, 10, 24, 10)
             };
             actionBar.Paint += (s, e) =>
             {
@@ -474,19 +359,24 @@ namespace Bus_Ticket_mgmt.Forms
                 e.Graphics.DrawLine(pen, 0, 0, actionBar.Width, 0);
             };
 
-            btnViewPaymentDetails = new Button
+            var row = new TableLayoutPanel
             {
-                Text = "View Payment Details",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.White,
-                BackColor = Color.FromArgb(13, 94, 234),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(185, 38),
-                Location = new Point(24, 10),
-                Enabled = false,
-                Cursor = Cursors.Hand
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.White,
+                Margin = new Padding(0)
             };
-            btnViewPaymentDetails.FlatAppearance.BorderSize = 0;
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            btnViewPaymentDetails = CreateAdminActionButton("View Payment Details", isPrimary: true);
+            btnViewPaymentDetails.BackColor = Color.FromArgb(13, 94, 234);
+            btnViewPaymentDetails.Enabled = false;
+            btnViewPaymentDetails.Margin = new Padding(0, 0, 16, 0);
             btnViewPaymentDetails.Click += (s, e) => ViewSelectedPaymentDetails();
 
             var lblPolicyNote = new Label
@@ -495,11 +385,13 @@ namespace Bus_Ticket_mgmt.Forms
                 Font = new Font("Segoe UI", 8.5f),
                 ForeColor = Color.FromArgb(100, 116, 139),
                 AutoSize = true,
-                Location = new Point(228, 20)
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0)
             };
 
-            actionBar.Controls.Add(btnViewPaymentDetails);
-            actionBar.Controls.Add(lblPolicyNote);
+            row.Controls.Add(btnViewPaymentDetails, 0, 0);
+            row.Controls.Add(lblPolicyNote, 1, 0);
+            actionBar.Controls.Add(row);
             return actionBar;
         }
 
@@ -642,8 +534,11 @@ namespace Bus_Ticket_mgmt.Forms
             if (lblPayMetricRefundVal != null) lblPayMetricRefundVal.Text = $"{summary.RefundedTotal:N2} ETB";
             if (lblPayMetricRefundSub != null) lblPayMetricRefundSub.Text = $"{summary.RefundedCount} refunded records";
 
-            if (lblPayMetricStatusVal != null) lblPayMetricStatusVal.Text = $"{summary.PaidCount} / {summary.PendingCount} / {summary.FailedCount}";
-            if (lblPayMetricStatusSub != null) lblPayMetricStatusSub.Text = "Paid · Pending · Failed";
+            if (lblPayStatusSummary != null)
+            {
+                lblPayStatusSummary.Text =
+                    $"Status Monitor:   Paid: {summary.PaidCount}   •   Pending: {summary.PendingCount}   •   Failed: {summary.FailedCount}   •   Refunded: {summary.RefundedCount}";
+            }
         }
 
         private void BindPaymentsGrid(List<PaymentRecord> records)
@@ -791,48 +686,61 @@ namespace Bus_Ticket_mgmt.Forms
             using var dialog = new Form
             {
                 Text = $"Payment Details - {payment.ReceiptNumber}",
-                Size = new Size(500, 500),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
                 MinimizeBox = false,
                 BackColor = Color.White,
-                Padding = new Padding(24, 20, 24, 16)
+                Padding = new Padding(24, 20, 24, 18)
             };
+
+            var root = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 4,
+                BackColor = Color.White
+            };
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
             var (statusBg, statusFg) = GetPaymentStatusColors(payment.PaymentStatus);
 
-            var lblHeader = new Label
+            root.Controls.Add(new Label
             {
                 Text = payment.ReceiptNumber,
                 Font = new Font("Segoe UI", 14f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                Location = new Point(24, 18),
-                AutoSize = true
-            };
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 6)
+            }, 0, 0);
 
-            var lblStatusBadge = new Label
+            root.Controls.Add(new Label
             {
                 Text = $"  {payment.PaymentStatus.ToUpperInvariant()}  ",
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 BackColor = statusBg,
                 ForeColor = statusFg,
-                Location = new Point(24, 48),
-                Padding = new Padding(4, 3, 4, 3),
-                AutoSize = true
-            };
+                Padding = new Padding(6, 4, 6, 4),
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 14)
+            }, 0, 1);
 
             var detailsGrid = new TableLayoutPanel
             {
-                Location = new Point(24, 86),
-                Size = new Size(436, 310),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 2,
-                RowCount = 10,
                 CellBorderStyle = TableLayoutPanelCellBorderStyle.Single,
-                BackColor = Color.FromArgb(248, 250, 252)
+                BackColor = Color.FromArgb(248, 250, 252),
+                MinimumSize = new Size(460, 0),
+                Margin = new Padding(0, 0, 0, 14)
             };
-            detailsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38f));
-            detailsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62f));
+            detailsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 165));
+            detailsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 310));
 
             var rows = new (string Label, string Value)[]
             {
@@ -852,50 +760,38 @@ namespace Bus_Ticket_mgmt.Forms
                 ("Notes", string.IsNullOrWhiteSpace(payment.Notes) ? "None" : payment.Notes)
             };
 
+            detailsGrid.RowCount = rows.Length;
             for (int i = 0; i < rows.Length; i++)
             {
-                detailsGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 10f));
+                detailsGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 detailsGrid.Controls.Add(new Label
                 {
                     Text = rows[i].Label,
                     Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                     ForeColor = Color.FromArgb(71, 85, 105),
-                    Dock = DockStyle.Fill,
-                    TextAlign = ContentAlignment.MiddleLeft,
-                    Padding = new Padding(8, 0, 4, 0)
+                    AutoSize = true,
+                    Padding = new Padding(8, 7, 8, 7)
                 }, 0, i);
                 detailsGrid.Controls.Add(new Label
                 {
                     Text = rows[i].Value,
                     Font = new Font("Segoe UI", 9f),
                     ForeColor = Color.FromArgb(15, 23, 42),
-                    Dock = DockStyle.Fill,
-                    TextAlign = ContentAlignment.MiddleLeft,
-                    Padding = new Padding(8, 0, 8, 0),
-                    AutoEllipsis = true
+                    AutoSize = true,
+                    MaximumSize = new Size(300, 0),
+                    Padding = new Padding(8, 7, 8, 7)
                 }, 1, i);
             }
+            root.Controls.Add(detailsGrid, 0, 2);
 
-            var btnCloseDialog = new Button
-            {
-                Text = "Close",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.White,
-                BackColor = Color.FromArgb(15, 23, 42),
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(100, 36),
-                Location = new Point(360, 412),
-                DialogResult = DialogResult.OK,
-                Cursor = Cursors.Hand
-            };
-            btnCloseDialog.FlatAppearance.BorderSize = 0;
+            var btnCloseDialog = CreateAdminActionButton("Close", isPrimary: true);
+            btnCloseDialog.DialogResult = DialogResult.OK;
+            btnCloseDialog.Anchor = AnchorStyles.Right;
+            root.Controls.Add(btnCloseDialog, 0, 3);
 
             dialog.AcceptButton = btnCloseDialog;
             dialog.CancelButton = btnCloseDialog;
-            dialog.Controls.Add(lblHeader);
-            dialog.Controls.Add(lblStatusBadge);
-            dialog.Controls.Add(detailsGrid);
-            dialog.Controls.Add(btnCloseDialog);
+            dialog.Controls.Add(root);
             dialog.ShowDialog(this);
         }
     }
