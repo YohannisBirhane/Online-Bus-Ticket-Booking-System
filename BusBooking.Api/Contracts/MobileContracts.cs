@@ -89,6 +89,8 @@ public sealed record PassengerTripResponse(
 
 public sealed record ReserveSeatRequest(int SeatNumber);
 
+public sealed record ReserveSeatsBatchRequest(IReadOnlyList<int> SeatNumbers);
+
 public sealed record ReservationResponse(
     string ReservationId,
     string TripId,
@@ -98,6 +100,20 @@ public sealed record ReservationResponse(
     DateTimeOffset? ReservedUntil,
     string? TicketNumber,
     string? PlateNumber);
+
+public sealed record BatchReservationResponse(
+    string TripId,
+    IReadOnlyList<ReservationResponse> Reservations,
+    decimal TotalAmount,
+    string Status,
+    DateTimeOffset? ReservedUntil,
+    string? PlateNumber);
+
+public sealed record SimulatePaymentRequest(bool Succeeded);
+
+public sealed record BatchSimulatePaymentRequest(
+    IReadOnlyList<string> ReservationIds,
+    bool Succeeded);
 
 public sealed record PassengerTicketResponse(
     string TicketId,
@@ -114,5 +130,3 @@ public sealed record PassengerTicketResponse(
     DateTimeOffset IssuedAt,
     DateTimeOffset DepartureTime,
     string TicketStatus);
-
-public sealed record SimulatePaymentRequest(bool Succeeded);

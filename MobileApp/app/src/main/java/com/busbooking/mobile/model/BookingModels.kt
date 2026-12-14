@@ -174,6 +174,11 @@ data class ReserveSeatRequest(
     val seatNumber: Int
 )
 
+data class ReserveSeatsBatchRequest(
+    @SerializedName("seatNumbers")
+    val seatNumbers: List<Int>
+)
+
 data class ReservationResponse(
     @SerializedName("reservationId")
     val reservationId: String,
@@ -191,6 +196,33 @@ data class ReservationResponse(
     val ticketNumber: String?,
     @SerializedName("plateNumber")
     val plateNumber: String?
+)
+
+data class BatchReservationResponse(
+    @SerializedName("tripId")
+    val tripId: String,
+    @SerializedName("reservations")
+    val reservations: List<ReservationResponse>,
+    @SerializedName("totalAmount")
+    val totalAmount: Double,
+    @SerializedName("status")
+    val status: String,
+    @SerializedName("reservedUntil")
+    val reservedUntil: String?,
+    @SerializedName("plateNumber")
+    val plateNumber: String?
+)
+
+data class SimulatePaymentRequest(
+    @SerializedName("succeeded")
+    val succeeded: Boolean
+)
+
+data class BatchSimulatePaymentRequest(
+    @SerializedName("reservationIds")
+    val reservationIds: List<String>,
+    @SerializedName("succeeded")
+    val succeeded: Boolean
 )
 
 data class PassengerTicketResponse(
@@ -222,9 +254,4 @@ data class PassengerTicketResponse(
     val departureTime: String,
     @SerializedName("ticketStatus")
     val ticketStatus: String
-)
-
-data class SimulatePaymentRequest(
-    @SerializedName("succeeded")
-    val succeeded: Boolean
 )

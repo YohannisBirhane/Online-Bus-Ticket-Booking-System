@@ -1,5 +1,7 @@
 package com.busbooking.mobile.data
 
+import com.busbooking.mobile.model.BatchReservationResponse
+import com.busbooking.mobile.model.BatchSimulatePaymentRequest
 import com.busbooking.mobile.model.ChangePasswordRequest
 import com.busbooking.mobile.model.CreateTripRequest
 import com.busbooking.mobile.model.DriverDashboard
@@ -11,6 +13,7 @@ import com.busbooking.mobile.model.ProfileResponse
 import com.busbooking.mobile.model.ProfileUpdateRequest
 import com.busbooking.mobile.model.ReservationResponse
 import com.busbooking.mobile.model.ReserveSeatRequest
+import com.busbooking.mobile.model.ReserveSeatsBatchRequest
 import com.busbooking.mobile.model.SimulatePaymentRequest
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
@@ -46,6 +49,14 @@ class BookingRepository(private val apiService: ApiService = ApiService.create()
         apiService.reserveSeat(bearer(token), tripId, ReserveSeatRequest(seatNumber))
     }
 
+    suspend fun reserveSeatsBatch(
+        token: String,
+        tripId: String,
+        seatNumbers: List<Int>
+    ): Result<BatchReservationResponse> = execute {
+        apiService.reserveSeatsBatch(bearer(token), tripId, ReserveSeatsBatchRequest(seatNumbers))
+    }
+
     suspend fun simulatePayment(
         token: String,
         reservationId: String,
@@ -55,6 +66,17 @@ class BookingRepository(private val apiService: ApiService = ApiService.create()
             bearer(token),
             reservationId,
             SimulatePaymentRequest(succeeded)
+        )
+    }
+
+    suspend fun simulatePaymentBatch(
+        token: String,
+        reservationIds: List<String>,
+        succeeded: Boolean
+    ): Result<BatchReservationResponse> = execute {
+        apiService.simulatePaymentBatch(
+            bearer(token),
+            BatchSimulatePaymentRequest(reservationIds, succeeded)
         )
     }
 

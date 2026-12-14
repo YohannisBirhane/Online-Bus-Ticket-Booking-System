@@ -1,5 +1,7 @@
 package com.busbooking.mobile.data
 
+import com.busbooking.mobile.model.BatchReservationResponse
+import com.busbooking.mobile.model.BatchSimulatePaymentRequest
 import com.busbooking.mobile.model.ChangePasswordRequest
 import com.busbooking.mobile.model.CreateTripRequest
 import com.busbooking.mobile.model.DriverDashboard
@@ -13,8 +15,11 @@ import com.busbooking.mobile.model.ProfileResponse
 import com.busbooking.mobile.model.ProfileUpdateRequest
 import com.busbooking.mobile.model.ReservationResponse
 import com.busbooking.mobile.model.ReserveSeatRequest
+import com.busbooking.mobile.model.ReserveSeatsBatchRequest
 import com.busbooking.mobile.model.SignUpResponse
 import com.busbooking.mobile.model.SimulatePaymentRequest
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -63,12 +68,25 @@ interface ApiService {
         @Body request: ReserveSeatRequest
     ): Response<ReservationResponse>
 
+    @POST("api/passenger/trips/{tripId}/reservations/batch")
+    suspend fun reserveSeatsBatch(
+        @Header("Authorization") authorization: String,
+        @Path("tripId") tripId: String,
+        @Body request: ReserveSeatsBatchRequest
+    ): Response<BatchReservationResponse>
+
     @POST("api/passenger/reservations/{reservationId}/simulate-payment")
     suspend fun simulatePayment(
         @Header("Authorization") authorization: String,
         @Path("reservationId") reservationId: String,
         @Body request: SimulatePaymentRequest
     ): Response<ReservationResponse>
+
+    @POST("api/passenger/reservations/batch/simulate-payment")
+    suspend fun simulatePaymentBatch(
+        @Header("Authorization") authorization: String,
+        @Body request: BatchSimulatePaymentRequest
+    ): Response<BatchReservationResponse>
 
     @GET("api/passenger/tickets")
     suspend fun getPassengerTickets(
@@ -102,8 +120,16 @@ interface ApiService {
         private const val BASE_URL = "http://127.0.0.1:5000/"
 
         fun create(): ApiService {
+            val okHttpClient = OkHttpClient.Builder()
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(true)
+                .build()
+
             val retrofit = Retrofit.Builder()
                 .baseUrl(BASE_URL)
+                .client(okHttpClient)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build()
             return retrofit.create(ApiService::class.java)

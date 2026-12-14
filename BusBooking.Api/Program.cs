@@ -329,6 +329,57 @@ app.MapPost("/api/passenger/trips/{tripId}/reservations", async (
     }
 });
 
+app.MapPost("/api/passenger/trips/{tripId}/reservations/batch", async (
+    string tripId,
+    ReserveSeatsBatchRequest request,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Passenger"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    if (!long.TryParse(tripId, out var parsedTripId))
+    {
+        return Results.BadRequest(new { message = "Invalid trip ID format." });
+    }
+
+    try
+    {
+        var batchResponse = await mobileBookingService.ReserveSeatsBatchAsync(
+            session.UserId,
+            parsedTripId,
+            request.SeatNumbers,
+            cancellationToken);
+        return Results.Created($"/api/passenger/trips/{tripId}/reservations/batch", batchResponse);
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { message = exception.Message });
+    }
+    catch (BookingConflictException exception)
+    {
+        return Results.Conflict(new { message = exception.Message });
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not reserve seats batch for trip {TripId}.", tripId);
+        return Results.Json(new { message = "The seats could not be reserved." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
 app.MapPost("/api/passenger/reservations/{reservationId}/simulate-payment", async (
     string reservationId,
     SimulatePaymentRequest request,
@@ -375,6 +426,47 @@ app.MapPost("/api/passenger/reservations/{reservationId}/simulate-payment", asyn
         app.Logger.LogError(exception, "Could not complete demo payment for reservation {ReservationId}.",
             reservationId);
         return Results.Json(new { message = "The simulated payment could not be processed." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapPost("/api/passenger/reservations/batch/simulate-payment", async (
+    BatchSimulatePaymentRequest request,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Passenger"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    try
+    {
+        var batchResponse = await mobileBookingService.SimulatePaymentBatchAsync(
+            session.UserId,
+            request.ReservationIds,
+            request.Succeeded,
+            cancellationToken);
+        return Results.Ok(batchResponse);
+    }
+    catch (BookingConflictException exception)
+    {
+        return Results.Conflict(new { message = exception.Message });
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not complete batch demo payment.");
+        return Results.Json(new { message = "The simulated batch payment could not be processed." },
             statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 });
@@ -564,5 +656,5 @@ app.MapPut("/api/profile/password", async (
     }
 });
 
-app.Logger.LogInformation("Bus booking API listening on http://127.0.0.1:5000.");
-app.Run("http://127.0.0.1:5000");
+app.Logger.LogInformation("Bus booking API listening on http://0.0.0.0:5000.");
+app.Run("http://0.0.0.0:5000");

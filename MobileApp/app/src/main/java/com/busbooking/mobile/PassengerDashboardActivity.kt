@@ -2,6 +2,7 @@ package com.busbooking.mobile
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.view.View
@@ -20,9 +21,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.busbooking.mobile.data.AuthSessionStore
 import com.busbooking.mobile.data.BookingRepository
+import com.busbooking.mobile.model.BatchReservationResponse
 import com.busbooking.mobile.model.PassengerTicketResponse
 import com.busbooking.mobile.model.PassengerTrip
-import com.busbooking.mobile.model.ReservationResponse
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
@@ -172,7 +173,7 @@ class PassengerDashboardActivity : AppCompatActivity() {
     private fun createTripCard(trip: PassengerTrip): View {
         val card = MaterialCardView(this).apply {
             radius = dp(16).toFloat()
-            cardElevation = dp(1).toFloat()
+            cardElevation = dp(2).toFloat()
             strokeWidth = dp(1)
             setStrokeColor(getColor(R.color.card_border))
             setCardBackgroundColor(getColor(R.color.card_surface))
@@ -187,31 +188,32 @@ class PassengerDashboardActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
-        content.addView(label("${trip.origin} to ${trip.destination}", 18, true))
+        content.addView(label("${trip.origin} to ${trip.destination}", 19, true, getColor(R.color.ink)))
         content.addView(label(
-            "${trip.busName} · ${trip.busLevel} · ${trip.seatCapacity} total seats",
-            14
+            "${trip.busName} · Level: ${trip.busLevel} · ${trip.seatCapacity} Seats Bus",
+            14, false, getColor(R.color.ink_muted)
         ))
-        content.addView(label("Departure: ${formatDeparture(trip.departureTime)}", 13))
-        content.addView(label("Expected Arrival: ${formatDeparture(trip.expectedArrival)}", 13))
+        content.addView(label("Departure: ${formatDeparture(trip.departureTime)}", 13, false, getColor(R.color.ink_muted)))
+        content.addView(label("Expected Arrival: ${formatDeparture(trip.expectedArrival)}", 13, false, getColor(R.color.ink_muted)))
         content.addView(label(
-            "Fare per seat: ETB ${formatFare(trip.fare)}",
-            15,
-            true
+            "Fare: ETB ${formatFare(trip.fare)} per seat",
+            15, true, getColor(R.color.brand_teal)
         ))
         content.addView(label(
             "Available Seats: ${trip.seatsAvailable} of ${trip.seatCapacity}",
-            15,
-            true
+            15, true, if (trip.seatsAvailable > 0) getColor(R.color.brand_teal) else getColor(R.color.danger_red)
         ))
         content.addView(label(
-            "Driver: ${trip.driverName}\nPhone: ${trip.driverPhone}",
-            13
+            "Driver: ${trip.driverName} · Phone: ${trip.driverPhone}",
+            13, false, getColor(R.color.ink_muted)
         ))
+
         val bookButton = MaterialButton(this).apply {
-            text = getString(R.string.select_seat)
+            text = "Select Seat(s) & Book"
             isAllCaps = false
+            textSize = 15f
             isEnabled = trip.seatsAvailable > 0
+            backgroundTintList = ColorStateList.valueOf(getColor(R.color.brand_teal))
             setOnClickListener { showSeatPicker(trip) }
         }
         content.addView(bookButton)
@@ -220,76 +222,156 @@ class PassengerDashboardActivity : AppCompatActivity() {
     }
 
     private fun showSeatPicker(trip: PassengerTrip) {
-        val grid = GridLayout(this).apply { columnCount = 5 }
+        val selectedSeats = mutableSetOf<Int>()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+
+        val tvInstructions = TextView(this).apply {
+            text = "Tap one or more available seats to select them:"
+            textSize = 14f
+            setTextColor(getColor(R.color.ink_muted))
+        }
+        container.addView(tvInstructions)
+
+        val grid = GridLayout(this).apply {
+            columnCount = 5
+            setPadding(0, dp(12), 0, dp(12))
+        }
+
+        val seatButtons = mutableMapOf<Int, MaterialButton>()
+
         for (seatNumber in 1..trip.seatCapacity) {
             val occupied = seatNumber in trip.occupiedSeats
-            val seat = MaterialButton(this).apply {
+            val seatBtn = MaterialButton(this).apply {
                 text = seatNumber.toString()
-                contentDescription = getString(
-                    if (occupied) R.string.seat_unavailable_accessibility
-                    else R.string.seat_available_accessibility,
-                    seatNumber
-                )
-                isEnabled = !occupied
-                minimumWidth = dp(48)
-                minimumHeight = dp(48)
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                minimumWidth = dp(52)
+                minimumHeight = dp(52)
+                insetTop = 0
+                insetBottom = 0
+
+                if (occupied) {
+                    isEnabled = false
+                    backgroundTintList = ColorStateList.valueOf(getColor(R.color.seat_occupied_bg))
+                    setTextColor(getColor(R.color.seat_occupied_text))
+                } else {
+                    isEnabled = true
+                    backgroundTintList = ColorStateList.valueOf(getColor(R.color.seat_available_bg))
+                    setTextColor(getColor(R.color.seat_available_text))
+                }
             }
+            seatButtons[seatNumber] = seatBtn
+
             val params = GridLayout.LayoutParams().apply {
-                width = dp(50)
-                height = dp(50)
+                width = dp(56)
+                height = dp(56)
                 setMargins(dp(3), dp(3), dp(3), dp(3))
             }
-            grid.addView(seat, params)
+            grid.addView(seatBtn, params)
         }
 
         val scrollView = ScrollView(this).apply {
             addView(grid)
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(400)
-            )
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(320))
         }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.seat_map_title)
-            .setView(scrollView)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        for (index in 0 until grid.childCount) {
-            grid.getChildAt(index).setOnClickListener { view ->
-                val seatNumber = (view as MaterialButton).text.toString().toInt()
-                dialog.dismiss()
-                reserveSeat(trip, seatNumber)
+        container.addView(scrollView)
+
+        val tvSelectionSummary = TextView(this).apply {
+            text = "Selected: None (0 seats)\nTotal Fare: ETB 0.00"
+            textSize = 15f
+            setTextColor(getColor(R.color.brand_teal))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        container.addView(tvSelectionSummary)
+
+        var alertDialog: AlertDialog? = null
+
+        val btnProceed = MaterialButton(this).apply {
+            text = "Proceed to 1-Min Hold & Payment"
+            isAllCaps = false
+            textSize = 15f
+            isEnabled = false
+            backgroundTintList = ColorStateList.valueOf(getColor(R.color.brand_teal))
+            setOnClickListener {
+                alertDialog?.dismiss()
+                reserveSelectedSeats(trip, selectedSeats.sorted())
             }
         }
-        dialog.show()
+        container.addView(btnProceed)
+
+        // Wire click handlers for multi-seat selection
+        seatButtons.forEach { (seatNum, button) ->
+            if (button.isEnabled) {
+                button.setOnClickListener {
+                    if (seatNum in selectedSeats) {
+                        selectedSeats.remove(seatNum)
+                        button.backgroundTintList = ColorStateList.valueOf(getColor(R.color.seat_available_bg))
+                        button.setTextColor(getColor(R.color.seat_available_text))
+                    } else {
+                        selectedSeats.add(seatNum)
+                        button.backgroundTintList = ColorStateList.valueOf(getColor(R.color.seat_selected_bg))
+                        button.setTextColor(getColor(R.color.seat_selected_text))
+                    }
+
+                    if (selectedSeats.isEmpty()) {
+                        tvSelectionSummary.text = "Selected: None (0 seats)\nTotal Fare: ETB 0.00"
+                        btnProceed.isEnabled = false
+                    } else {
+                        val totalFare = selectedSeats.size * trip.fare
+                        tvSelectionSummary.text = "Selected Seats: ${selectedSeats.sorted().joinToString(", ")} (${selectedSeats.size} seats)\nTotal Fare: ETB ${formatFare(totalFare)}"
+                        btnProceed.isEnabled = true
+                    }
+                }
+            }
+        }
+
+        alertDialog = AlertDialog.Builder(this)
+            .setTitle("Select Seats - ${trip.origin} to ${trip.destination}")
+            .setView(container)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+
+        alertDialog.show()
     }
 
-    private fun reserveSeat(trip: PassengerTrip, seatNumber: Int) {
+    private fun reserveSelectedSeats(trip: PassengerTrip, seatNumbers: List<Int>) {
         val token = session?.accessToken ?: return signOut()
+        val progress = findViewById<ProgressBar>(R.id.passengerProgress)
+        progress.visibility = View.VISIBLE
+
         lifecycleScope.launch {
-            repository.reserveSeat(token, trip.tripId, seatNumber)
-                .onSuccess { reservation ->
+            repository.reserveSeatsBatch(token, trip.tripId, seatNumbers)
+                .onSuccess { batchRes ->
                     loadTrips()
-                    showPaymentTimerDialog(trip, reservation)
+                    showMultiPaymentTimerDialog(trip, batchRes)
                 }
-                .onFailure { error ->
-                    showError(error)
+                .onFailure { err ->
+                    showError(err)
                     loadTrips()
                 }
+            progress.visibility = View.GONE
         }
     }
 
-    private fun showPaymentTimerDialog(trip: PassengerTrip, reservation: ReservationResponse) {
+    private fun showMultiPaymentTimerDialog(trip: PassengerTrip, batchRes: BatchReservationResponse) {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(16))
         }
 
+        val seatNumsStr = batchRes.reservations.map { it.seatNumber }.joinToString(", ")
+        val plateNo = batchRes.plateNumber ?: "ET-B-10001"
+
         val tvDetails = TextView(this).apply {
             text = "Trip: ${trip.origin} to ${trip.destination}\n" +
-                "Bus Plate Number: ${reservation.plateNumber ?: "N/A"}\n" +
-                "Seat Number: ${reservation.seatNumber}\n" +
-                "Total Price: ETB ${formatFare(reservation.totalAmount)}"
+                "Bus Plate Number: $plateNo\n" +
+                "Seat Numbers: $seatNumsStr (${batchRes.reservations.size} seats)\n" +
+                "Total Amount: ETB ${formatFare(batchRes.totalAmount)}"
             textSize = 15f
             setTextColor(getColor(R.color.ink))
         }
@@ -301,7 +383,7 @@ class PassengerDashboardActivity : AppCompatActivity() {
             setPadding(0, dp(12), 0, dp(12))
         }
         val tvNote = TextView(this).apply {
-            text = "Your seat is held for 1 minute while you complete payment. If not paid within 1 minute, the hold expires and the seat is released to other passengers."
+            text = "Your seats are held for 1 minute while you complete payment. If not paid within 1 minute, the hold expires and seats are released to other passengers."
             textSize = 13f
             setTextColor(getColor(R.color.ink_muted))
         }
@@ -325,13 +407,15 @@ class PassengerDashboardActivity : AppCompatActivity() {
                     dialog?.dismiss()
                     Snackbar.make(
                         findViewById(R.id.passengerRoot),
-                        "1 minute payment window expired. Held seat released.",
+                        "1 minute payment window expired. Held seats were released.",
                         Snackbar.LENGTH_LONG
                     ).show()
                     loadTrips()
                 }
             }
         }
+
+        val resIds = batchRes.reservations.map { it.reservationId }
 
         dialog = AlertDialog.Builder(this)
             .setTitle("Complete Payment (1-Min Hold)")
@@ -341,14 +425,14 @@ class PassengerDashboardActivity : AppCompatActivity() {
                 if (!isCompleted) {
                     isCompleted = true
                     countDownTimer.cancel()
-                    submitSimulatedPayment(reservation, succeeded = false)
+                    submitMultiSimulatedPayment(resIds, succeeded = false)
                 }
             }
             .setPositiveButton("Pay Now (Simulate)") { _, _ ->
                 if (!isCompleted) {
                     isCompleted = true
                     countDownTimer.cancel()
-                    submitSimulatedPayment(reservation, succeeded = true)
+                    submitMultiSimulatedPayment(resIds, succeeded = true)
                 }
             }
             .create()
@@ -357,20 +441,25 @@ class PassengerDashboardActivity : AppCompatActivity() {
         countDownTimer.start()
     }
 
-    private fun submitSimulatedPayment(reservation: ReservationResponse, succeeded: Boolean) {
+    private fun submitMultiSimulatedPayment(reservationIds: List<String>, succeeded: Boolean) {
         val token = session?.accessToken ?: return signOut()
+        val progress = findViewById<ProgressBar>(R.id.passengerProgress)
+        progress.visibility = View.VISIBLE
+
         lifecycleScope.launch {
-            repository.simulatePayment(token, reservation.reservationId, succeeded)
-                .onSuccess { result ->
-                    if (result.status == "Paid") {
+            repository.simulatePaymentBatch(token, reservationIds, succeeded)
+                .onSuccess { batchRes ->
+                    if (succeeded && batchRes.reservations.isNotEmpty()) {
+                        val ticketNums = batchRes.reservations.mapNotNull { it.ticketNumber }
+                        val seatNums = batchRes.reservations.map { it.seatNumber }.joinToString(", ")
                         AlertDialog.Builder(this@PassengerDashboardActivity)
-                            .setTitle("Booking & Ticket Confirmed!")
+                            .setTitle("Booking & Payment Confirmed!")
                             .setMessage(
-                                "Unique Ticket ID: ${result.ticketNumber}\n" +
-                                    "Bus Plate Number: ${result.plateNumber ?: "ET-B-10001"}\n" +
-                                    "Seat Number: ${result.seatNumber}\n" +
-                                    "Seats Bought: 1 seat\n" +
-                                    "Total Payment Amount: ETB ${formatFare(result.totalAmount)}"
+                                "Tickets Issued Successfully!\n\n" +
+                                    "Ticket Numbers: ${ticketNums.joinToString(", ")}\n" +
+                                    "Seat Numbers: $seatNums (${batchRes.reservations.size} seats)\n" +
+                                    "Bus Plate Number: ${batchRes.plateNumber ?: "ET-B-10001"}\n" +
+                                    "Total Amount Paid: ETB ${formatFare(batchRes.totalAmount)}"
                             )
                             .setPositiveButton("View in My Tickets") { d, _ ->
                                 d.dismiss()
@@ -380,7 +469,7 @@ class PassengerDashboardActivity : AppCompatActivity() {
                     } else {
                         Snackbar.make(
                             findViewById(R.id.passengerRoot),
-                            "Payment failed; seat released.",
+                            "Payment was cancelled; seats released.",
                             Snackbar.LENGTH_LONG
                         ).show()
                     }
@@ -391,6 +480,7 @@ class PassengerDashboardActivity : AppCompatActivity() {
                     showError(error)
                     loadTrips()
                 }
+            progress.visibility = View.GONE
         }
     }
 
@@ -418,7 +508,7 @@ class PassengerDashboardActivity : AppCompatActivity() {
     private fun createTicketCard(ticket: PassengerTicketResponse): View {
         val card = MaterialCardView(this).apply {
             radius = dp(16).toFloat()
-            cardElevation = dp(1).toFloat()
+            cardElevation = dp(2).toFloat()
             strokeWidth = dp(1)
             setStrokeColor(getColor(R.color.brand_teal))
             setCardBackgroundColor(getColor(R.color.card_surface))
@@ -433,16 +523,18 @@ class PassengerDashboardActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
-        content.addView(label("Ticket ID: ${ticket.ticketNumber}", 17, true))
-        content.addView(label("Route: ${ticket.origin} to ${ticket.destination}", 15))
-        content.addView(label("Bus Plate Number: ${ticket.plateNumber} (${ticket.busName})", 14))
-        content.addView(label("Seat Number: ${ticket.seatNumber} · Seats Bought: ${ticket.seatsBought}", 14))
-        content.addView(label("Total Paid: ETB ${formatFare(ticket.totalAmount)}", 15, true))
-        content.addView(label("Departure: ${formatDeparture(ticket.departureTime)}", 13))
+        content.addView(label("Ticket ID: ${ticket.ticketNumber}", 17, true, getColor(R.color.ink)))
+        content.addView(label("Route: ${ticket.origin} to ${ticket.destination}", 15, false, getColor(R.color.ink_muted)))
+        content.addView(label("Bus Plate Number: ${ticket.plateNumber} (${ticket.busName})", 14, false, getColor(R.color.ink_muted)))
+        content.addView(label("Seat Number: ${ticket.seatNumber} · Quantity: ${ticket.seatsBought} seat", 14, false, getColor(R.color.ink_muted)))
+        content.addView(label("Total Paid: ETB ${formatFare(ticket.totalAmount)}", 15, true, getColor(R.color.brand_teal)))
+        content.addView(label("Departure: ${formatDeparture(ticket.departureTime)}", 13, false, getColor(R.color.ink_muted)))
 
         val deleteButton = MaterialButton(this).apply {
             text = "Delete / Cancel Ticket"
             isAllCaps = false
+            textSize = 14f
+            backgroundTintList = ColorStateList.valueOf(getColor(R.color.danger_red))
             setOnClickListener { confirmDeleteTicket(ticket) }
         }
         content.addView(deleteButton)
@@ -530,11 +622,11 @@ class PassengerDashboardActivity : AppCompatActivity() {
         ).show()
     }
 
-    private fun label(text: String, size: Int, bold: Boolean = false) =
+    private fun label(text: String, size: Int, bold: Boolean = false, color: Int = getColor(R.color.ink_muted)) =
         TextView(this).apply {
             this.text = text
             textSize = size.toFloat()
-            setTextColor(getColor(if (bold) R.color.ink else R.color.ink_muted))
+            setTextColor(color)
             if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             val params = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
