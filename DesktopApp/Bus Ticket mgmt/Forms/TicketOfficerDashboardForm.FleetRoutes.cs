@@ -53,7 +53,6 @@ namespace Bus_Ticket_mgmt.Forms
 
             var header = BuildOfficerViewHeader(
                 "Buses, Routes & Seat Availability",
-                "Read-only view of registered buses, active routes, trip schedules, and live seat maps.",
                 ("Refresh", async (_, _) => await LoadOfficerFleetRoutesAsync()));
 
             progressFleetRoutes = new ProgressBar

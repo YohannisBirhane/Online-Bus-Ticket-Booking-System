@@ -40,7 +40,6 @@ namespace Bus_Ticket_mgmt.Forms
 
             var header = BuildOfficerViewHeader(
                 "My Profile & Account Security",
-                "View account details, update permitted personal information, and change your password.",
                 ("Refresh", async (_, _) => await LoadOfficerProfileAsync()));
 
             progressOfficerProfile = new ProgressBar

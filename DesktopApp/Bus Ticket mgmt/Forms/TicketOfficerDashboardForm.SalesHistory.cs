@@ -47,7 +47,6 @@ namespace Bus_Ticket_mgmt.Forms
 
             var header = BuildOfficerViewHeader(
                 "My Sales & Transaction History",
-                $"Personal ticket sales, revenue collected, and cancelled tickets for {_officerName}.",
                 ("Refresh", async (_, _) => await LoadOfficerSalesHistoryAsync()));
 
             progressOfficerSales = new ProgressBar

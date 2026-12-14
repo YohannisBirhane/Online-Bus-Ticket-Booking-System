@@ -42,7 +42,6 @@ namespace Bus_Ticket_mgmt.Forms
 
             var header = BuildOfficerViewHeader(
                 "Ticket Officer Dashboard",
-                $"Welcome back, {_officerName}. Track your daily sales, bookings, and transactions.",
                 ("Refresh", async (_, _) => await RefreshOfficerDashboardAsync()),
                 ("+ New Booking", (_, _) => OpenNewBookingFromShortcut()),
                 ("+ Register Passenger", (_, _) => RegisterPassenger()));
@@ -244,15 +243,14 @@ namespace Bus_Ticket_mgmt.Forms
 
         internal static Panel BuildOfficerViewHeader(
             string titleText,
-            string subtitleText,
             params (string Text, EventHandler OnClick)[] actions)
         {
             var header = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 76,
+                Height = 64,
                 BackColor = Color.White,
-                Padding = new Padding(24, 14, 24, 12)
+                Padding = new Padding(24, 12, 24, 12)
             };
             header.Paint += (s, e) =>
             {
@@ -260,28 +258,16 @@ namespace Bus_Ticket_mgmt.Forms
                 e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
             };
 
-            var titleStack = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
             var lblTitle = new Label
             {
                 Text = titleText,
                 Font = new Font("Segoe UI", 15.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                Dock = DockStyle.Top,
-                Height = 30,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
                 AutoEllipsis = true
             };
-            var lblSub = new Label
-            {
-                Text = subtitleText,
-                Font = new Font("Segoe UI", 9.5f),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Dock = DockStyle.Top,
-                Height = 20,
-                AutoEllipsis = true
-            };
-            titleStack.Controls.Add(lblSub);
-            titleStack.Controls.Add(lblTitle);
-            header.Controls.Add(titleStack);
+            header.Controls.Add(lblTitle);
 
             if (actions.Length > 0)
             {
@@ -291,7 +277,7 @@ namespace Bus_Ticket_mgmt.Forms
                     AutoSize = true,
                     AutoSizeMode = AutoSizeMode.GrowAndShrink,
                     WrapContents = false,
-                    Padding = new Padding(12, 4, 0, 0),
+                    Padding = new Padding(12, 1, 0, 0),
                     BackColor = Color.White
                 };
 

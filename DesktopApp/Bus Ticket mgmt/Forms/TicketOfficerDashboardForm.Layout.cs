@@ -27,7 +27,6 @@ namespace Bus_Ticket_mgmt.Forms
             NormalizeOfficerSection(
                 panelPassengers,
                 lblPassengersTitle.Text,
-                lblPassengersSubtitle.Text,
                 new Control[] { btnAddPassenger },
                 new[]
                 {
@@ -43,7 +42,6 @@ namespace Bus_Ticket_mgmt.Forms
             NormalizeOfficerSection(
                 panelBookingManagement,
                 lblBookingsTitle.Text,
-                lblBookingsSubtitle.Text,
                 new Control[] { btnNewBooking },
                 new[]
                 {
@@ -61,7 +59,6 @@ namespace Bus_Ticket_mgmt.Forms
             NormalizeOfficerSection(
                 panelTicketManagement,
                 lblTicketsTitle.Text,
-                lblTicketsSubtitle.Text,
                 new Control[] { btnNewTicket, btnVerifyBoardModal },
                 new[]
                 {
@@ -79,7 +76,6 @@ namespace Bus_Ticket_mgmt.Forms
             NormalizeOfficerSection(
                 panelPayments,
                 lblPaymentsTitle.Text,
-                lblPaymentsSubtitle.Text,
                 Array.Empty<Control>(),
                 new[]
                 {
@@ -96,7 +92,6 @@ namespace Bus_Ticket_mgmt.Forms
             NormalizeOfficerSection(
                 panelBookingHistory,
                 lblHistoryTitle.Text,
-                "Audit completed trips, past reservations, and cancelled bookings.",
                 Array.Empty<Control>(),
                 new[]
                 {
@@ -130,7 +125,6 @@ namespace Bus_Ticket_mgmt.Forms
         private static void NormalizeOfficerSection(
             Panel host,
             string title,
-            string subtitle,
             Control[] headerActions,
             (Panel Card, Label TitleLabel, Label ValueLabel, Color Accent)[] metricCards,
             Control[] filterControls,
@@ -145,7 +139,7 @@ namespace Bus_Ticket_mgmt.Forms
             host.Padding = new Padding(0);
             host.Controls.Clear();
 
-            var header = BuildHeaderPanel(title, subtitle, headerActions);
+            var header = BuildHeaderPanel(title, headerActions);
             var metricsBar = BuildMetricsGrid(metricCards);
             var toolbar = BuildFilterToolbar(filterControls);
             var actionBar = BuildBottomActionBar(actionButtons, countLabel);
@@ -172,14 +166,14 @@ namespace Bus_Ticket_mgmt.Forms
             host.ResumeLayout(true);
         }
 
-        private static Panel BuildHeaderPanel(string title, string subtitle, Control[] actions)
+        private static Panel BuildHeaderPanel(string title, Control[] actions)
         {
             var header = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 76,
+                Height = 64,
                 BackColor = Color.White,
-                Padding = new Padding(24, 14, 24, 12)
+                Padding = new Padding(24, 12, 24, 12)
             };
             header.Paint += (_, e) =>
             {
@@ -187,29 +181,17 @@ namespace Bus_Ticket_mgmt.Forms
                 e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
             };
 
-            var titleStack = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
             var lblTitle = new Label
             {
                 Text = title,
                 Font = new Font("Segoe UI", 15.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                Dock = DockStyle.Top,
-                Height = 30,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
                 AutoEllipsis = true
             };
-            var lblSub = new Label
-            {
-                Text = subtitle,
-                Font = new Font("Segoe UI", 9.5f),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Dock = DockStyle.Top,
-                Height = 20,
-                AutoEllipsis = true
-            };
-            titleStack.Controls.Add(lblSub);
-            titleStack.Controls.Add(lblTitle);
-            // Add Fill first so Right-docked actionFlow reserves space before titleStack fills the remainder.
-            header.Controls.Add(titleStack);
+            // Add Fill first so Right-docked actionFlow reserves space before lblTitle fills the remainder.
+            header.Controls.Add(lblTitle);
 
             if (actions.Length > 0)
             {
@@ -219,7 +201,7 @@ namespace Bus_Ticket_mgmt.Forms
                     AutoSize = true,
                     AutoSizeMode = AutoSizeMode.GrowAndShrink,
                     WrapContents = false,
-                    Padding = new Padding(12, 4, 0, 0),
+                    Padding = new Padding(12, 1, 0, 0),
                     BackColor = Color.White
                 };
                 for (int i = 0; i < actions.Length; i++)
