@@ -2347,5 +2347,10 @@ namespace Bus_Ticket_mgmt.Forms
         {
 
         }
+
+        private void lvTickets_SelectedIndexChanged(object sender, EventArgs e)
+        {
+
+        }
     }
 }

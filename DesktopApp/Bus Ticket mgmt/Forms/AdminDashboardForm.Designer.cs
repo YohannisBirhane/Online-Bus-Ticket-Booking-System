@@ -905,6 +905,7 @@ namespace Bus_Ticket_mgmt.Forms
             btnNavBuses.Text = "🚌   Buses";
             btnNavBuses.TextAlign = ContentAlignment.MiddleLeft;
             btnNavBuses.UseVisualStyleBackColor = false;
+            btnNavBuses.Click += btnNavBuses_Click_1;
             // 
             // btnNavUsers
             // 
@@ -923,6 +924,7 @@ namespace Bus_Ticket_mgmt.Forms
             btnNavUsers.Text = "👥   Users";
             btnNavUsers.TextAlign = ContentAlignment.MiddleLeft;
             btnNavUsers.UseVisualStyleBackColor = false;
+            btnNavUsers.Click += btnNavUsers_Click_1;
             // 
             // btnNavDashboard
             // 
@@ -1005,6 +1007,7 @@ namespace Bus_Ticket_mgmt.Forms
             lvTickets.TabIndex = 3;
             lvTickets.UseCompatibleStateImageBehavior = false;
             lvTickets.View = View.Details;
+            lvTickets.SelectedIndexChanged += lvTickets_SelectedIndexChanged;
             // 
             // colTicketId
             // 
@@ -1317,6 +1320,7 @@ namespace Bus_Ticket_mgmt.Forms
             cardValidTickets.Padding = new Padding(17, 13, 17, 13);
             cardValidTickets.Size = new Size(259, 99);
             cardValidTickets.TabIndex = 1;
+            cardValidTickets.Paint += cardValidTickets_Paint;
             // 
             // lblMetricValidTicketsSub
             // 
