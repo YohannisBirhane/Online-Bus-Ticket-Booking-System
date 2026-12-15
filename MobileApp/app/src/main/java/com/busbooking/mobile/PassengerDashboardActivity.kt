@@ -630,7 +630,7 @@ class PassengerDashboardActivity : AppCompatActivity() {
         content.addView(label("Ticket ID: ${ticket.ticketNumber}", 17, true, getColor(R.color.ink)))
         content.addView(label("Route: ${ticket.origin} to ${ticket.destination}", 15, false, getColor(R.color.ink_muted)))
         content.addView(label("Bus Plate Number: ${ticket.plateNumber} (${ticket.busName})", 14, false, getColor(R.color.ink_muted)))
-        content.addView(label("Seat Number: ${ticket.seatNumber} · Quantity: ${ticket.seatsBought} seat", 14, false, getColor(R.color.ink_muted)))
+        content.addView(label("Seat(s): ${ticket.seatNumber} · Quantity: ${ticket.seatsBought} seat(s)", 14, false, getColor(R.color.ink_muted)))
         content.addView(label("Total Paid: ETB ${formatFare(ticket.totalAmount)}", 15, true, getColor(R.color.brand_teal)))
         content.addView(label("Departure: ${formatDeparture(ticket.departureTime)}", 13, false, getColor(R.color.ink_muted)))
 

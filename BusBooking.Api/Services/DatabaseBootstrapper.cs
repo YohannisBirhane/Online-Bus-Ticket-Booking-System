@@ -70,6 +70,30 @@ public sealed class DatabaseBootstrapper(string connectionString)
             IF OBJECT_ID('dbo.FK_Trips_DriverAssignment', 'F') IS NOT NULL
                 ALTER TABLE dbo.Trips DROP CONSTRAINT FK_Trips_DriverAssignment;
 
+            IF OBJECT_ID('dbo.Tickets', 'U') IS NOT NULL AND COL_LENGTH('dbo.Tickets', 'booking_seat_id') IS NOT NULL
+            BEGIN
+                DECLARE @sql NVARCHAR(MAX) = N'';
+                SELECT @sql += N'ALTER TABLE ' + OBJECT_SCHEMA_NAME(parent_object_id) + '.' + OBJECT_NAME(parent_object_id) + ' DROP CONSTRAINT ' + name + ';'
+                FROM sys.foreign_keys
+                WHERE referenced_object_id = OBJECT_ID('dbo.Tickets') OR object_id = OBJECT_ID('dbo.Tickets');
+                EXEC sp_executesql @sql;
+
+                DROP TABLE dbo.Tickets;
+            END;
+
+            IF OBJECT_ID('dbo.Tickets', 'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.Tickets (
+                    ticket_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_Tickets PRIMARY KEY,
+                    booking_id bigint NOT NULL CONSTRAINT UQ_Tickets_Booking UNIQUE CONSTRAINT FK_Tickets_Bookings FOREIGN KEY REFERENCES dbo.Bookings(booking_id),
+                    ticket_number varchar(30) NOT NULL CONSTRAINT UQ_Tickets_Number UNIQUE,
+                    qr_code_token uniqueidentifier NOT NULL CONSTRAINT DF_Tickets_QRToken DEFAULT (newid()),
+                    ticket_status varchar(20) NOT NULL CONSTRAINT DF_Tickets_Status DEFAULT 'Issued',
+                    issued_at datetime2(0) NOT NULL CONSTRAINT DF_Tickets_IssuedAt DEFAULT (sysutcdatetime()),
+                    used_at datetime2(0) NULL
+                );
+            END;
+
             IF OBJECT_ID('dbo.DriverLineups', 'U') IS NULL
             BEGIN
                 CREATE TABLE dbo.DriverLineups (

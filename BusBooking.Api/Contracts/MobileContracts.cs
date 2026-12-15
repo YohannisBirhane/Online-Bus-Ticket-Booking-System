@@ -45,7 +45,7 @@ public sealed record DriverAssignmentResponse(
 public sealed record PassengerManifestEntry(
     string PassengerName,
     string PhoneNumber,
-    int SeatNumber,
+    string SeatNumber,
     string TicketNumber,
     int TotalTicketsForPassenger);
 
@@ -148,7 +148,7 @@ public sealed record PassengerTicketResponse(
     string BusName,
     string BusLevel,
     string PlateNumber,
-    int SeatNumber,
+    string SeatNumber,
     int SeatsBought,
     decimal TotalAmount,
     DateTimeOffset IssuedAt,

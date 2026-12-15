@@ -195,7 +195,7 @@ IF OBJECT_ID('dbo.Tickets', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Tickets (
         ticket_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_Tickets PRIMARY KEY,
-        booking_seat_id bigint NOT NULL CONSTRAINT UQ_Tickets_BookingSeat UNIQUE CONSTRAINT FK_Tickets_BookingSeats FOREIGN KEY REFERENCES dbo.BookingSeats(booking_seat_id),
+        booking_id bigint NOT NULL CONSTRAINT UQ_Tickets_Booking UNIQUE CONSTRAINT FK_Tickets_Bookings FOREIGN KEY REFERENCES dbo.Bookings(booking_id),
         ticket_number varchar(30) NOT NULL CONSTRAINT UQ_Tickets_Number UNIQUE,
         qr_code_token uniqueidentifier NOT NULL CONSTRAINT DF_Tickets_QRToken DEFAULT (newid()),
         ticket_status varchar(20) NOT NULL CONSTRAINT DF_Tickets_Status DEFAULT 'Issued',

@@ -597,8 +597,8 @@ class DriverDashboardActivity : AppCompatActivity() {
         } else {
             trip.passengers.forEach { passenger ->
                 content.addView(label(
-                    "• Seat ${passenger.seatNumber}: ${passenger.passengerName} (${passenger.phoneNumber})\n" +
-                        "  Ticket: ${passenger.ticketNumber} · Total Bought: ${passenger.totalTicketsForPassenger}",
+                    "• Seat(s) ${passenger.seatNumber}: ${passenger.passengerName} (${passenger.phoneNumber})\n" +
+                        "  Ticket: ${passenger.ticketNumber} · Total Seats: ${passenger.totalTicketsForPassenger}",
                     13
                 ))
             }

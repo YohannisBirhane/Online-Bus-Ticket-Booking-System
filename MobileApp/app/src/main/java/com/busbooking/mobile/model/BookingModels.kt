@@ -90,7 +90,7 @@ data class PassengerManifestEntry(
     @SerializedName("phoneNumber")
     val phoneNumber: String,
     @SerializedName("seatNumber")
-    val seatNumber: Int,
+    val seatNumber: String,
     @SerializedName("ticketNumber")
     val ticketNumber: String,
     @SerializedName("totalTicketsForPassenger")
@@ -289,7 +289,7 @@ data class PassengerTicketResponse(
     @SerializedName("plateNumber")
     val plateNumber: String,
     @SerializedName("seatNumber")
-    val seatNumber: Int,
+    val seatNumber: String,
     @SerializedName("seatsBought")
     val seatsBought: Int,
     @SerializedName("totalAmount")
