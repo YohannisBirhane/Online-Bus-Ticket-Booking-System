@@ -14,6 +14,8 @@ IF NOT EXISTS (SELECT 1 FROM dbo.Roles WHERE role_name = 'Passenger')
     INSERT INTO dbo.Roles (role_name, description) VALUES ('Passenger', N'Passenger user for booking tickets');
 IF NOT EXISTS (SELECT 1 FROM dbo.Roles WHERE role_name = 'Driver')
     INSERT INTO dbo.Roles (role_name, description) VALUES ('Driver', N'Bus Driver account');
+IF NOT EXISTS (SELECT 1 FROM dbo.Roles WHERE role_name = 'LineupManager')
+    INSERT INTO dbo.Roles (role_name, description) VALUES ('LineupManager', N'Driver Lineup Manager for station arrivals and route queue');
 GO
 
 IF OBJECT_ID('dbo.Users', 'U') IS NULL
@@ -127,8 +129,7 @@ BEGIN
         trip_status varchar(20) NOT NULL CONSTRAINT DF_Trips_Status DEFAULT 'Scheduled',
         created_at datetime2(0) NOT NULL CONSTRAINT DF_Trips_CreatedAt DEFAULT (sysutcdatetime()),
         updated_at datetime2(0) NULL,
-        CONSTRAINT UQ_Trips_Trip_Bus UNIQUE (trip_id, bus_id),
-        CONSTRAINT FK_Trips_DriverAssignment FOREIGN KEY (driver_id, bus_id, route_id) REFERENCES dbo.DriverAssignments(driver_id, bus_id, route_id)
+        CONSTRAINT UQ_Trips_Trip_Bus UNIQUE (trip_id, bus_id)
     );
 END;
 GO
@@ -200,6 +201,53 @@ BEGIN
         ticket_status varchar(20) NOT NULL CONSTRAINT DF_Tickets_Status DEFAULT 'Issued',
         issued_at datetime2(0) NOT NULL CONSTRAINT DF_Tickets_IssuedAt DEFAULT (sysutcdatetime()),
         used_at datetime2(0) NULL
+    );
+END;
+GO
+
+IF OBJECT_ID('dbo.DriverLineups', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DriverLineups (
+        lineup_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_DriverLineups PRIMARY KEY,
+        route_id bigint NOT NULL CONSTRAINT FK_DriverLineups_Routes FOREIGN KEY REFERENCES dbo.Routes(route_id),
+        driver_id uniqueidentifier NOT NULL CONSTRAINT FK_DriverLineups_Drivers FOREIGN KEY REFERENCES dbo.Drivers(driver_id),
+        queue_position int NOT NULL,
+        status varchar(20) NOT NULL CONSTRAINT DF_DriverLineups_Status DEFAULT 'Waiting',
+        entered_at datetime2(0) NOT NULL CONSTRAINT DF_DriverLineups_EnteredAt DEFAULT (sysutcdatetime()),
+        promoted_at datetime2(0) NULL,
+        completed_at datetime2(0) NULL
+    );
+END;
+GO
+
+IF OBJECT_ID('dbo.Notifications', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Notifications (
+        notification_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_Notifications PRIMARY KEY,
+        user_id uniqueidentifier NOT NULL CONSTRAINT FK_Notifications_Users FOREIGN KEY REFERENCES dbo.Users(user_id),
+        title nvarchar(100) NOT NULL,
+        message nvarchar(max) NOT NULL,
+        notification_type varchar(30) NOT NULL,
+        is_read bit NOT NULL CONSTRAINT DF_Notifications_IsRead DEFAULT (0),
+        related_trip_id bigint NULL,
+        created_at datetime2(0) NOT NULL CONSTRAINT DF_Notifications_CreatedAt DEFAULT (sysutcdatetime())
+    );
+END;
+GO
+
+IF OBJECT_ID('dbo.Feedback', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Feedback (
+        feedback_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_Feedback PRIMARY KEY,
+        user_id uniqueidentifier NOT NULL CONSTRAINT FK_Feedback_Users FOREIGN KEY REFERENCES dbo.Users(user_id),
+        trip_id bigint NULL CONSTRAINT FK_Feedback_Trips FOREIGN KEY REFERENCES dbo.Trips(trip_id),
+        recipient_user_id uniqueidentifier NULL CONSTRAINT FK_Feedback_RecipientUsers FOREIGN KEY REFERENCES dbo.Users(user_id),
+        recipient_role varchar(30) NULL,
+        sender_role varchar(30) NULL,
+        subject nvarchar(120) NULL,
+        rating smallint NOT NULL CONSTRAINT CK_Feedback_Rating CHECK (rating >= 1 AND rating <= 5),
+        comment nvarchar(max) NULL,
+        created_at datetime2(0) NOT NULL CONSTRAINT DF_Feedback_CreatedAt DEFAULT (sysutcdatetime())
     );
 END;
 GO

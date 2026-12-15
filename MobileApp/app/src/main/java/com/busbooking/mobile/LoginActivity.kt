@@ -47,6 +47,10 @@ class LoginActivity : AppCompatActivity() {
             headerText.text = "Driver Login"
             subtitleText.text = "Sign in to access your assigned bus and route management"
             signupLayout.visibility = View.GONE
+        } else if (targetRole.equals("LineupManager", ignoreCase = true)) {
+            headerText.text = "Lineup Manager Login"
+            subtitleText.text = "Sign in to manage station arrivals and driver route lineups"
+            signupLayout.visibility = View.GONE
         } else {
             headerText.text = "Passenger Login"
             subtitleText.text = "Sign in to search trips and book tickets starting from Debre Berhan"
@@ -112,6 +116,12 @@ class LoginActivity : AppCompatActivity() {
                         }
                         "passenger" -> {
                             val intent = Intent(this@LoginActivity, PassengerDashboardActivity::class.java)
+                            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                            startActivity(intent)
+                            finish()
+                        }
+                        "lineupmanager" -> {
+                            val intent = Intent(this@LoginActivity, LineupManagerDashboardActivity::class.java)
                             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                             startActivity(intent)
                             finish()

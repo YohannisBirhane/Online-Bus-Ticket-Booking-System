@@ -29,6 +29,11 @@ class MainActivity : AppCompatActivity() {
                     finish()
                     return
                 }
+                "lineupmanager" -> {
+                    startActivity(Intent(this, LineupManagerDashboardActivity::class.java))
+                    finish()
+                    return
+                }
             }
         }
 
@@ -52,6 +57,13 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<MaterialCardView>(R.id.cardDriverChoice).setOnClickListener {
             openLogin("Driver")
+        }
+
+        findViewById<MaterialButton>(R.id.btnLineupManagerLogin).setOnClickListener {
+            openLogin("LineupManager")
+        }
+        findViewById<MaterialCardView>(R.id.cardLineupManagerChoice).setOnClickListener {
+            openLogin("LineupManager")
         }
     }
 

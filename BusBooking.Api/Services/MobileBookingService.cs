@@ -71,6 +71,7 @@ public sealed class MobileBookingService(
         var profile = await GetProfileAsync(connection, userId, cancellationToken);
         var driverId = await GetDriverIdAsync(connection, userId, cancellationToken);
         var assignment = await GetDriverAssignmentAsync(connection, driverId, cancellationToken);
+        var lineup = await GetDriverLineupStatusAsync(connection, driverId, cancellationToken);
         var trips = new List<DriverTripResponse>();
 
         await using var command = connection.CreateCommand();
@@ -139,7 +140,7 @@ public sealed class MobileBookingService(
                 await GetPassengerManifestAsync(connection, trip.TripId, cancellationToken)));
         }
 
-        return new DriverDashboardResponse(profile, assignment, trips);
+        return new DriverDashboardResponse(profile, assignment, trips, lineup);
     }
 
     public async Task<DriverTripResponse> CreateTripAsync(
@@ -156,6 +157,32 @@ public sealed class MobileBookingService(
         await connection.OpenAsync(cancellationToken);
         var driverId = await GetDriverIdAsync(connection, userId, cancellationToken);
 
+        await using (var lineupCheckCmd = connection.CreateCommand())
+        {
+            lineupCheckCmd.CommandText = """
+                SELECT TOP 1 dl.queue_position, dl.status, r.route_name
+                FROM dbo.DriverLineups dl
+                INNER JOIN dbo.Routes r ON r.route_id = dl.route_id
+                WHERE dl.driver_id = @driverId AND dl.status IN ('Active', 'Waiting')
+                ORDER BY dl.lineup_id DESC;
+                """;
+            lineupCheckCmd.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
+            await using var reader = await lineupCheckCmd.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new BookingConflictException("You must check in with the Driver Lineup Manager at the bus station before you can add a trip.");
+            }
+
+            var queuePosition = reader.GetInt32(0);
+            var lineupStatus = reader.GetString(1);
+            var routeName = reader.GetString(2);
+            if (!string.Equals(lineupStatus, "Active", StringComparison.OrdinalIgnoreCase) || queuePosition != 1)
+            {
+                var ahead = Math.Max(1, queuePosition - 1);
+                throw new BookingConflictException($"You are #{queuePosition} in the lineup for {routeName} ({ahead} driver(s) ahead of you). Only the Active driver (#1) can add a trip.");
+            }
+        }
+
         await using (var checkCmd = connection.CreateCommand())
         {
             checkCmd.CommandText = """
@@ -171,6 +198,19 @@ public sealed class MobileBookingService(
         }
 
         var assignment = await GetDriverAssignmentAsync(connection, driverId, cancellationToken);
+
+        await using (var routeTripCheck = connection.CreateCommand())
+        {
+            routeTripCheck.CommandText = """
+                SELECT COUNT(*) FROM dbo.Trips
+                WHERE route_id = @routeId AND trip_status = 'Scheduled';
+                """;
+            routeTripCheck.Parameters.Add("@routeId", SqlDbType.BigInt).Value = assignment.RouteId;
+            if (Convert.ToInt32(await routeTripCheck.ExecuteScalarAsync(cancellationToken)) > 0)
+            {
+                throw new BookingConflictException("There is already an active trip on this route. Wait until it is sold out and deleted.");
+            }
+        }
 
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(
             IsolationLevel.ReadCommitted,
@@ -242,7 +282,8 @@ public sealed class MobileBookingService(
             command.Transaction = transaction;
             command.CommandText = """
                 SELECT t.trip_status, b.seat_capacity,
-                       (SELECT COUNT(*) FROM dbo.TripSeats ts WHERE ts.trip_id = t.trip_id AND ts.seat_status = 'Available') AS seats_available
+                       (SELECT COUNT(*) FROM dbo.TripSeats ts WHERE ts.trip_id = t.trip_id AND ts.seat_status = 'Available') AS seats_available,
+                       t.route_id
                 FROM dbo.Trips t WITH (UPDLOCK)
                 INNER JOIN dbo.Buses b ON b.bus_id = t.bus_id
                 WHERE t.trip_id = @tripId AND t.driver_id = @driverId;
@@ -252,6 +293,7 @@ public sealed class MobileBookingService(
 
             string? status;
             int seatsAvailable;
+            long tripRouteId;
             await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
             {
                 if (!await reader.ReadAsync(cancellationToken))
@@ -260,6 +302,7 @@ public sealed class MobileBookingService(
                 }
                 status = reader.GetString(0);
                 seatsAvailable = reader.GetInt32(2);
+                tripRouteId = reader.GetInt64(3);
             }
 
             if (status == "Cancelled")
@@ -288,6 +331,40 @@ public sealed class MobileBookingService(
                 """;
             update.Parameters.Add("@tripId", SqlDbType.BigInt).Value = tripId;
             await update.ExecuteNonQueryAsync(cancellationToken);
+
+            // Advance the route lineup: complete current active driver and shift everyone behind 1 step forward.
+            long? activeLineupRouteId = null;
+            await using (var findLineupCmd = connection.CreateCommand())
+            {
+                findLineupCmd.Transaction = transaction;
+                findLineupCmd.CommandText = """
+                    SELECT TOP 1 route_id
+                    FROM dbo.DriverLineups WITH (UPDLOCK)
+                    WHERE driver_id = @driverId AND status IN ('Active', 'Waiting');
+                    """;
+                findLineupCmd.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
+                var routeObj = await findLineupCmd.ExecuteScalarAsync(cancellationToken);
+                if (routeObj is not null and not DBNull)
+                {
+                    activeLineupRouteId = Convert.ToInt64(routeObj);
+                }
+            }
+
+            await using (var completeLineupCmd = connection.CreateCommand())
+            {
+                completeLineupCmd.Transaction = transaction;
+                completeLineupCmd.CommandText = """
+                    UPDATE dbo.DriverLineups
+                    SET status = 'Completed', completed_at = SYSUTCDATETIME()
+                    WHERE driver_id = @driverId AND status IN ('Active', 'Waiting');
+                    """;
+                completeLineupCmd.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
+                await completeLineupCmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            var lineupRouteId = activeLineupRouteId ?? tripRouteId;
+            await AdvanceRouteLineupAsync(connection, transaction, lineupRouteId, cancellationToken);
+
             await transaction.CommitAsync(cancellationToken);
         }
         catch
@@ -1031,5 +1108,1024 @@ public sealed class MobileBookingService(
             );
             """;
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RouteOptionResponse>> GetRoutesAsync(
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        return await LoadRouteOptionsAsync(connection, null, cancellationToken);
+    }
+
+    public async Task<LineupManagerDashboardResponse> GetLineupManagerDashboardAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        var profile = await GetProfileAsync(connection, userId, cancellationToken);
+        var routes = await LoadRouteOptionsAsync(connection, null, cancellationToken);
+
+        var drivers = new List<StationDriverOptionResponse>();
+        await using (var driverCmd = connection.CreateCommand())
+        {
+            driverCmd.CommandText = """
+                SELECT d.driver_id, u.user_id, u.full_name, u.phone_number,
+                       COALESCE(b.bus_name, 'Bus ' + b.plate_number), b.plate_number,
+                       r.route_id, r.route_name,
+                       CASE WHEN EXISTS (
+                           SELECT 1 FROM dbo.Trips t WHERE t.driver_id = d.driver_id AND t.trip_status = 'Scheduled'
+                       ) THEN 1 ELSE 0 END AS has_active_trip,
+                       dl.queue_position
+                FROM dbo.Drivers d
+                INNER JOIN dbo.Users u ON u.user_id = d.user_id
+                INNER JOIN dbo.DriverAssignments da ON da.driver_id = d.driver_id
+                INNER JOIN dbo.Buses b ON b.bus_id = da.bus_id
+                INNER JOIN dbo.Routes r ON r.route_id = da.route_id
+                LEFT JOIN dbo.DriverLineups dl ON dl.driver_id = d.driver_id AND dl.status IN ('Active', 'Waiting')
+                WHERE u.account_status = 'Active'
+                ORDER BY u.full_name;
+                """;
+            await using var reader = await driverCmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var pos = reader.IsDBNull(9) ? (int?)null : reader.GetInt32(9);
+                drivers.Add(new StationDriverOptionResponse(
+                    reader.GetGuid(0).ToString(),
+                    reader.GetGuid(1).ToString(),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    reader.GetString(4),
+                    reader.GetString(5),
+                    reader.GetInt64(6),
+                    reader.GetString(7),
+                    reader.GetInt32(8) == 1,
+                    pos.HasValue,
+                    pos));
+            }
+        }
+
+        var allLineupEntries = await LoadAllActiveLineupEntriesAsync(connection, null, cancellationToken);
+
+        // Also check active scheduled trips per route
+        var activeTripByRoute = new Dictionary<long, string>();
+        await using (var tripCmd = connection.CreateCommand())
+        {
+            tripCmd.CommandText = """
+                SELECT t.route_id, u.full_name
+                FROM dbo.Trips t
+                INNER JOIN dbo.Drivers d ON d.driver_id = t.driver_id
+                INNER JOIN dbo.Users u ON u.user_id = d.user_id
+                WHERE t.trip_status = 'Scheduled';
+                """;
+            await using var reader = await tripCmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                activeTripByRoute[reader.GetInt64(0)] = reader.GetString(1);
+            }
+        }
+
+        var routeLineups = routes.Select(route =>
+        {
+            var queue = allLineupEntries
+                .Where(e => e.RouteId == route.RouteId)
+                .OrderBy(e => e.QueuePosition)
+                .ToList();
+            var hasTrip = activeTripByRoute.TryGetValue(route.RouteId, out var tripOwnerName);
+            var activeDriverName = tripOwnerName ?? queue.FirstOrDefault(e => e.Status == "Active")?.DriverName;
+            return new RouteLineupGroupResponse(
+                route.RouteId,
+                route.RouteName,
+                route.Origin,
+                route.Destination,
+                hasTrip,
+                activeDriverName,
+                queue);
+        }).ToList();
+
+        return new LineupManagerDashboardResponse(profile, routes, drivers, routeLineups);
+    }
+
+    public async Task<LineupManagerDashboardResponse> CheckInDriverToLineupAsync(
+        Guid managerUserId,
+        CheckInDriverRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(request.DriverId, out var driverId))
+        {
+            throw new ArgumentException("Select a valid driver.");
+        }
+
+        if (request.RouteId <= 0)
+        {
+            throw new ArgumentException("Select a valid route.");
+        }
+
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(
+            IsolationLevel.Serializable,
+            cancellationToken);
+
+        try
+        {
+            // Verify route exists
+            string routeName;
+            await using (var routeCmd = connection.CreateCommand())
+            {
+                routeCmd.Transaction = transaction;
+                routeCmd.CommandText = "SELECT route_name FROM dbo.Routes WHERE route_id = @routeId;";
+                routeCmd.Parameters.Add("@routeId", SqlDbType.BigInt).Value = request.RouteId;
+                var result = await routeCmd.ExecuteScalarAsync(cancellationToken);
+                if (result is null or DBNull)
+                {
+                    throw new BookingNotFoundException("Selected route was not found.");
+                }
+                routeName = (string)result;
+            }
+
+            // Verify driver and user
+            Guid driverUserId;
+            string driverName;
+            long currentRouteId;
+            await using (var drvCmd = connection.CreateCommand())
+            {
+                drvCmd.Transaction = transaction;
+                drvCmd.CommandText = """
+                    SELECT d.user_id, u.full_name, da.route_id
+                    FROM dbo.Drivers d WITH (UPDLOCK)
+                    INNER JOIN dbo.Users u ON u.user_id = d.user_id
+                    INNER JOIN dbo.DriverAssignments da ON da.driver_id = d.driver_id
+                    WHERE d.driver_id = @driverId;
+                    """;
+                drvCmd.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
+                await using var reader = await drvCmd.ExecuteReaderAsync(cancellationToken);
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    throw new BookingNotFoundException("Selected driver or bus assignment was not found.");
+                }
+                driverUserId = reader.GetGuid(0);
+                driverName = reader.GetString(1);
+                currentRouteId = reader.GetInt64(2);
+            }
+
+            // Check if driver already has an active trip
+            await using (var tripCheck = connection.CreateCommand())
+            {
+                tripCheck.Transaction = transaction;
+                tripCheck.CommandText = """
+                    SELECT COUNT(*) FROM dbo.Trips
+                    WHERE driver_id = @driverId AND trip_status = 'Scheduled';
+                    """;
+                tripCheck.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
+                if (Convert.ToInt32(await tripCheck.ExecuteScalarAsync(cancellationToken)) > 0)
+                {
+                    throw new BookingConflictException($"{driverName} already has an active scheduled trip.");
+                }
+            }
+
+            // Check if driver is already in a lineup
+            await using (var lineupCheck = connection.CreateCommand())
+            {
+                lineupCheck.Transaction = transaction;
+                lineupCheck.CommandText = """
+                    SELECT TOP 1 r.route_name, dl.queue_position
+                    FROM dbo.DriverLineups dl
+                    INNER JOIN dbo.Routes r ON r.route_id = dl.route_id
+                    WHERE dl.driver_id = @driverId AND dl.status IN ('Active', 'Waiting');
+                    """;
+                lineupCheck.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
+                await using var reader = await lineupCheck.ExecuteReaderAsync(cancellationToken);
+                if (await reader.ReadAsync(cancellationToken))
+                {
+                    throw new BookingConflictException(
+                        $"{driverName} is already in the lineup for {reader.GetString(0)} at position #{reader.GetInt32(1)}.");
+                }
+            }
+
+            // Update driver's assigned route if he entered the station for a different route
+            if (currentRouteId != request.RouteId)
+            {
+                await using var updateAssignCmd = connection.CreateCommand();
+                updateAssignCmd.Transaction = transaction;
+                updateAssignCmd.CommandText = """
+                    DECLARE @routePrice decimal(10,2) = (
+                        SELECT TOP 1 price_per_seat FROM dbo.DriverAssignments WHERE route_id = @routeId
+                    );
+                    UPDATE dbo.DriverAssignments
+                    SET route_id = @routeId,
+                        price_per_seat = COALESCE(@routePrice, price_per_seat),
+                        assigned_at = SYSUTCDATETIME()
+                    WHERE driver_id = @driverId;
+                    """;
+                updateAssignCmd.Parameters.Add("@routeId", SqlDbType.BigInt).Value = request.RouteId;
+                updateAssignCmd.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
+                await updateAssignCmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            // If there is already an active scheduled trip on this route whose owner is not yet in DriverLineups, add him at #1 Active
+            await using (var syncExistingCmd = connection.CreateCommand())
+            {
+                syncExistingCmd.Transaction = transaction;
+                syncExistingCmd.CommandText = """
+                    INSERT INTO dbo.DriverLineups (route_id, driver_id, queue_position, status, entered_at, promoted_at)
+                    SELECT TOP 1 t.route_id, t.driver_id, 1, 'Active', t.created_at, t.created_at
+                    FROM dbo.Trips t
+                    WHERE t.route_id = @routeId
+                      AND t.trip_status = 'Scheduled'
+                      AND NOT EXISTS (
+                          SELECT 1 FROM dbo.DriverLineups dl
+                          WHERE dl.route_id = @routeId AND dl.status IN ('Active', 'Waiting')
+                      );
+                    """;
+                syncExistingCmd.Parameters.Add("@routeId", SqlDbType.BigInt).Value = request.RouteId;
+                await syncExistingCmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            // Determine next queue position for this route
+            int maxPosition;
+            await using (var posCmd = connection.CreateCommand())
+            {
+                posCmd.Transaction = transaction;
+                posCmd.CommandText = """
+                    SELECT COALESCE(MAX(queue_position), 0)
+                    FROM dbo.DriverLineups WITH (UPDLOCK)
+                    WHERE route_id = @routeId AND status IN ('Active', 'Waiting');
+                    """;
+                posCmd.Parameters.Add("@routeId", SqlDbType.BigInt).Value = request.RouteId;
+                maxPosition = Convert.ToInt32(await posCmd.ExecuteScalarAsync(cancellationToken));
+            }
+
+            var newPosition = maxPosition + 1;
+            var newStatus = newPosition == 1 ? "Active" : "Waiting";
+
+            await using (var insertCmd = connection.CreateCommand())
+            {
+                insertCmd.Transaction = transaction;
+                insertCmd.CommandText = """
+                    INSERT INTO dbo.DriverLineups
+                        (route_id, driver_id, queue_position, status, entered_at, promoted_at)
+                    VALUES
+                        (@routeId, @driverId, @pos, @status, SYSUTCDATETIME(),
+                         CASE WHEN @status = 'Active' THEN SYSUTCDATETIME() ELSE NULL END);
+                    """;
+                insertCmd.Parameters.Add("@routeId", SqlDbType.BigInt).Value = request.RouteId;
+                insertCmd.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
+                insertCmd.Parameters.Add("@pos", SqlDbType.Int).Value = newPosition;
+                insertCmd.Parameters.Add("@status", SqlDbType.VarChar, 20).Value = newStatus;
+                await insertCmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            if (newPosition == 1)
+            {
+                await InsertNotificationAsync(
+                    connection,
+                    transaction,
+                    driverUserId,
+                    "You Are the Active Driver (#1)",
+                    $"You checked in for {routeName}. There is no active trip ahead of you, so you are #1 (Active Trip Owner) and can now add your trip.",
+                    "LineupActive",
+                    null,
+                    cancellationToken);
+            }
+            else
+            {
+                var aheadCount = newPosition - 1;
+                await InsertNotificationAsync(
+                    connection,
+                    transaction,
+                    driverUserId,
+                    $"Added to Station Lineup (#{newPosition})",
+                    $"You checked in for {routeName}. There is already an active trip/driver ahead, so you are in the lineup at position #{newPosition} ({aheadCount} driver(s) in front of you).",
+                    "LineupJoined",
+                    null,
+                    cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
+
+        return await GetLineupManagerDashboardAsync(managerUserId, cancellationToken);
+    }
+
+    public async Task<LineupManagerDashboardResponse> RemoveDriverFromLineupAsync(
+        Guid managerUserId,
+        long lineupId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(
+            IsolationLevel.Serializable,
+            cancellationToken);
+
+        try
+        {
+            long routeId;
+            Guid driverId;
+            string status;
+            await using (var selectCmd = connection.CreateCommand())
+            {
+                selectCmd.Transaction = transaction;
+                selectCmd.CommandText = """
+                    SELECT route_id, driver_id, status
+                    FROM dbo.DriverLineups WITH (UPDLOCK)
+                    WHERE lineup_id = @lineupId AND status IN ('Active', 'Waiting');
+                    """;
+                selectCmd.Parameters.Add("@lineupId", SqlDbType.BigInt).Value = lineupId;
+                await using var reader = await selectCmd.ExecuteReaderAsync(cancellationToken);
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    throw new BookingNotFoundException("That lineup entry was not found or already completed.");
+                }
+                routeId = reader.GetInt64(0);
+                driverId = reader.GetGuid(1);
+                status = reader.GetString(2);
+            }
+
+            if (status == "Active")
+            {
+                await using var activeTripCmd = connection.CreateCommand();
+                activeTripCmd.Transaction = transaction;
+                activeTripCmd.CommandText = """
+                    SELECT COUNT(*) FROM dbo.Trips
+                    WHERE driver_id = @driverId AND trip_status = 'Scheduled';
+                    """;
+                activeTripCmd.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
+                if (Convert.ToInt32(await activeTripCmd.ExecuteScalarAsync(cancellationToken)) > 0)
+                {
+                    throw new BookingConflictException("Cannot remove the active driver while they have an active scheduled trip.");
+                }
+            }
+
+            await using (var cancelCmd = connection.CreateCommand())
+            {
+                cancelCmd.Transaction = transaction;
+                cancelCmd.CommandText = """
+                    UPDATE dbo.DriverLineups
+                    SET status = 'Cancelled', completed_at = SYSUTCDATETIME()
+                    WHERE lineup_id = @lineupId;
+                    """;
+                cancelCmd.Parameters.Add("@lineupId", SqlDbType.BigInt).Value = lineupId;
+                await cancelCmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await AdvanceRouteLineupAsync(connection, transaction, routeId, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
+
+        return await GetLineupManagerDashboardAsync(managerUserId, cancellationToken);
+    }
+
+    public async Task<NotificationBoardResponse> GetNotificationsAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        await GenerateUpcomingTripNotificationsAsync(cancellationToken);
+
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        var items = new List<NotificationResponse>();
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT notification_id, title, message, notification_type, is_read, created_at
+            FROM dbo.Notifications
+            WHERE user_id = @userId
+            ORDER BY created_at DESC, notification_id DESC;
+            """;
+        cmd.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = userId;
+
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            items.Add(new NotificationResponse(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3),
+                reader.GetBoolean(4),
+                new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(5), DateTimeKind.Utc))));
+        }
+
+        var unreadCount = items.Count(n => !n.IsRead);
+        return new NotificationBoardResponse(unreadCount, items);
+    }
+
+    public async Task MarkNotificationReadAsync(
+        Guid userId,
+        long notificationId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            UPDATE dbo.Notifications
+            SET is_read = 1
+            WHERE notification_id = @notificationId AND user_id = @userId;
+            """;
+        cmd.Parameters.Add("@notificationId", SqlDbType.BigInt).Value = notificationId;
+        cmd.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = userId;
+        if (await cmd.ExecuteNonQueryAsync(cancellationToken) == 0)
+        {
+            throw new BookingNotFoundException("Notification not found.");
+        }
+    }
+
+    public async Task MarkAllNotificationsReadAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "UPDATE dbo.Notifications SET is_read = 1 WHERE user_id = @userId AND is_read = 0;";
+        cmd.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = userId;
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task DeleteNotificationAsync(
+        Guid userId,
+        long notificationId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "DELETE FROM dbo.Notifications WHERE notification_id = @notificationId AND user_id = @userId;";
+        cmd.Parameters.Add("@notificationId", SqlDbType.BigInt).Value = notificationId;
+        cmd.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = userId;
+        if (await cmd.ExecuteNonQueryAsync(cancellationToken) == 0)
+        {
+            throw new BookingNotFoundException("Notification not found.");
+        }
+    }
+
+    public async Task DeleteAllNotificationsAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "DELETE FROM dbo.Notifications WHERE user_id = @userId;";
+        cmd.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = userId;
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task GenerateUpcomingTripNotificationsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT DISTINCT
+                bk.passenger_id,
+                t.trip_id,
+                r.origin,
+                r.destination,
+                COALESCE(b.bus_name, 'Bus ' + b.plate_number) AS bus_name,
+                b.plate_number,
+                t.departure_time
+            FROM dbo.Tickets tk
+            INNER JOIN dbo.BookingSeats bs ON bs.booking_seat_id = tk.booking_seat_id
+            INNER JOIN dbo.Bookings bk ON bk.booking_id = bs.booking_id
+            INNER JOIN dbo.Trips t ON t.trip_id = bk.trip_id
+            INNER JOIN dbo.Routes r ON r.route_id = t.route_id
+            INNER JOIN dbo.Buses b ON b.bus_id = t.bus_id
+            WHERE tk.ticket_status = 'Issued'
+              AND t.trip_status = 'Scheduled'
+              AND t.departure_time > DATEADD(MINUTE, -10, SYSUTCDATETIME())
+              AND t.departure_time <= DATEADD(MINUTE, 60, SYSUTCDATETIME())
+              AND NOT EXISTS (
+                  SELECT 1 FROM dbo.Notifications n
+                  WHERE n.user_id = bk.passenger_id
+                    AND n.related_trip_id = t.trip_id
+                    AND n.notification_type = 'TripReminder'
+              );
+            """;
+
+        var dueList = new List<(Guid PassengerId, long TripId, string Origin, string Destination, string BusName, string Plate, DateTime DepartureUtc)>();
+        await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                dueList.Add((
+                    reader.GetGuid(0),
+                    reader.GetInt64(1),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    reader.GetString(4),
+                    reader.GetString(5),
+                    DateTime.SpecifyKind(reader.GetDateTime(6), DateTimeKind.Utc)));
+            }
+        }
+
+        foreach (var item in dueList)
+        {
+            var minutesRemaining = Math.Max(0, (int)Math.Round((item.DepartureUtc - DateTime.UtcNow).TotalMinutes));
+            var localDeparture = TimeZoneInfo.ConvertTimeFromUtc(
+                item.DepartureUtc,
+                TimeZoneInfo.Local);
+            var timingText = minutesRemaining == 0
+                ? "departing now"
+                : $"starting in about {minutesRemaining} minute(s)";
+
+            await InsertNotificationAsync(
+                connection,
+                null,
+                item.PassengerId,
+                "Trip Starting Soon!",
+                $"Reminder: Your trip from {item.Origin} to {item.Destination} on {item.BusName} (Plate {item.Plate}) is {timingText} at {localDeparture:MMM d, h:mm tt}. Please arrive at the station.",
+                "TripReminder",
+                item.TripId,
+                cancellationToken);
+        }
+    }
+
+    public async Task<FeedbackBoardResponse> GetFeedbackBoardAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        var drivers = new List<FeedbackRecipientDriverResponse>();
+        await using (var drvCmd = connection.CreateCommand())
+        {
+            drvCmd.CommandText = """
+                SELECT u.user_id, u.full_name, b.plate_number, r.route_name
+                FROM dbo.Drivers d
+                INNER JOIN dbo.Users u ON u.user_id = d.user_id
+                INNER JOIN dbo.DriverAssignments da ON da.driver_id = d.driver_id
+                INNER JOIN dbo.Buses b ON b.bus_id = da.bus_id
+                INNER JOIN dbo.Routes r ON r.route_id = da.route_id
+                WHERE u.account_status = 'Active'
+                ORDER BY u.full_name;
+                """;
+            await using var reader = await drvCmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                drivers.Add(new FeedbackRecipientDriverResponse(
+                    reader.GetGuid(0).ToString(),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetString(3)));
+            }
+        }
+
+        var received = await LoadFeedbackItemsAsync(connection, userId, isSentByUser: false, cancellationToken);
+        var sent = await LoadFeedbackItemsAsync(connection, userId, isSentByUser: true, cancellationToken);
+
+        return new FeedbackBoardResponse(drivers, received, sent);
+    }
+
+    public async Task<FeedbackItemResponse> SendFeedbackAsync(
+        Guid senderUserId,
+        string senderRole,
+        SendFeedbackRequest request,
+        CancellationToken cancellationToken)
+    {
+        var comment = request.Comment?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(comment))
+        {
+            throw new ArgumentException("Please enter your feedback message.");
+        }
+        if (comment.Length > 1000)
+        {
+            throw new ArgumentException("Feedback message must be 1000 characters or fewer.");
+        }
+        if (request.Rating is < 1 or > 5)
+        {
+            throw new ArgumentException("Rating must be between 1 and 5.");
+        }
+
+        var recipientType = request.RecipientType?.Trim() ?? string.Empty;
+        var isDriverSender = string.Equals(senderRole, "Driver", StringComparison.OrdinalIgnoreCase);
+
+        if (isDriverSender && !string.Equals(recipientType, "Admin", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Drivers can only send feedback to the default system Admin.");
+        }
+
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        var senderProfile = await GetProfileAsync(connection, senderUserId, cancellationToken);
+
+        Guid recipientUserId;
+        string recipientName;
+        string resolvedRecipientRole;
+
+        if (string.Equals(recipientType, "Admin", StringComparison.OrdinalIgnoreCase))
+        {
+            // Always resolve the single Default Admin automatically; caller cannot choose admin name.
+            await using var adminCmd = connection.CreateCommand();
+            adminCmd.CommandText = """
+                SELECT TOP 1 u.user_id, u.full_name
+                FROM dbo.Users u
+                INNER JOIN dbo.Roles r ON r.role_id = u.role_id
+                WHERE r.role_name IN ('Admin', 'Administrator') AND u.account_status = 'Active'
+                ORDER BY u.created_at ASC;
+                """;
+            await using var reader = await adminCmd.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new BookingNotFoundException("No default system Admin account was found.");
+            }
+            recipientUserId = reader.GetGuid(0);
+            recipientName = "System Admin (Default)";
+            resolvedRecipientRole = "Admin";
+        }
+        else if (string.Equals(recipientType, "Driver", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Guid.TryParse(request.RecipientUserId, out recipientUserId))
+            {
+                throw new ArgumentException("Please select a driver by name.");
+            }
+
+            await using var driverCmd = connection.CreateCommand();
+            driverCmd.CommandText = """
+                SELECT u.full_name
+                FROM dbo.Users u
+                INNER JOIN dbo.Drivers d ON d.user_id = u.user_id
+                WHERE u.user_id = @recipientUserId AND u.account_status = 'Active';
+                """;
+            driverCmd.Parameters.Add("@recipientUserId", SqlDbType.UniqueIdentifier).Value = recipientUserId;
+            var nameObj = await driverCmd.ExecuteScalarAsync(cancellationToken);
+            if (nameObj is null or DBNull)
+            {
+                throw new BookingNotFoundException("The selected driver was not found.");
+            }
+            recipientName = (string)nameObj;
+            resolvedRecipientRole = "Driver";
+        }
+        else
+        {
+            throw new ArgumentException("Select a valid recipient type (Driver or Admin).");
+        }
+
+        var subject = string.IsNullOrWhiteSpace(request.Subject) ? null : request.Subject.Trim();
+        if (subject?.Length > 120)
+        {
+            subject = subject[..120];
+        }
+
+        long feedbackId;
+        DateTime createdAt;
+        await using (var insertCmd = connection.CreateCommand())
+        {
+            insertCmd.CommandText = """
+                INSERT INTO dbo.Feedback
+                    (user_id, trip_id, recipient_user_id, recipient_role, sender_role, subject, rating, comment, created_at)
+                OUTPUT INSERTED.feedback_id, INSERTED.created_at
+                VALUES
+                    (@senderId, @tripId, @recipientId, @recipientRole, @senderRole, @subject, @rating, @comment, SYSUTCDATETIME());
+                """;
+            insertCmd.Parameters.Add("@senderId", SqlDbType.UniqueIdentifier).Value = senderUserId;
+            insertCmd.Parameters.Add("@tripId", SqlDbType.BigInt).Value = (object?)request.TripId ?? DBNull.Value;
+            insertCmd.Parameters.Add("@recipientId", SqlDbType.UniqueIdentifier).Value = recipientUserId;
+            insertCmd.Parameters.Add("@recipientRole", SqlDbType.VarChar, 30).Value = resolvedRecipientRole;
+            insertCmd.Parameters.Add("@senderRole", SqlDbType.VarChar, 30).Value = senderRole;
+            insertCmd.Parameters.Add("@subject", SqlDbType.NVarChar, 120).Value = (object?)subject ?? DBNull.Value;
+            insertCmd.Parameters.Add("@rating", SqlDbType.SmallInt).Value = (short)request.Rating;
+            insertCmd.Parameters.Add("@comment", SqlDbType.NVarChar).Value = comment;
+
+            await using var reader = await insertCmd.ExecuteReaderAsync(cancellationToken);
+            await reader.ReadAsync(cancellationToken);
+            feedbackId = reader.GetInt64(0);
+            createdAt = reader.GetDateTime(1);
+        }
+
+        if (resolvedRecipientRole == "Driver")
+        {
+            var preview = comment.Length > 100 ? comment[..100] + "..." : comment;
+            await InsertNotificationAsync(
+                connection,
+                null,
+                recipientUserId,
+                "New Passenger Feedback",
+                $"{senderProfile.FullName} sent you {request.Rating}/5 feedback: \"{preview}\"",
+                "Feedback",
+                request.TripId,
+                cancellationToken);
+        }
+
+        return new FeedbackItemResponse(
+            feedbackId,
+            senderProfile.FullName,
+            senderRole,
+            recipientName,
+            resolvedRecipientRole,
+            request.Rating,
+            subject,
+            comment,
+            new DateTimeOffset(DateTime.SpecifyKind(createdAt, DateTimeKind.Utc)));
+    }
+
+    private static async Task<IReadOnlyList<FeedbackItemResponse>> LoadFeedbackItemsAsync(
+        SqlConnection connection,
+        Guid userId,
+        bool isSentByUser,
+        CancellationToken cancellationToken)
+    {
+        var list = new List<FeedbackItemResponse>();
+        await using var cmd = connection.CreateCommand();
+        var filterClause = isSentByUser ? "f.user_id = @userId" : "f.recipient_user_id = @userId";
+        cmd.CommandText = $"""
+            SELECT f.feedback_id,
+                   su.full_name AS sender_name,
+                   COALESCE(f.sender_role, sr.role_name) AS sender_role,
+                   CASE
+                       WHEN COALESCE(f.recipient_role, rr.role_name) IN ('Admin', 'Administrator') THEN N'System Admin (Default)'
+                       ELSE COALESCE(ru.full_name, N'Driver')
+                   END AS recipient_name,
+                   COALESCE(f.recipient_role, rr.role_name, 'Admin') AS recipient_role,
+                   CAST(f.rating AS int) AS rating,
+                   f.subject,
+                   COALESCE(f.comment, N'') AS comment,
+                   f.created_at
+            FROM dbo.Feedback f
+            INNER JOIN dbo.Users su ON su.user_id = f.user_id
+            INNER JOIN dbo.Roles sr ON sr.role_id = su.role_id
+            LEFT JOIN dbo.Users ru ON ru.user_id = f.recipient_user_id
+            LEFT JOIN dbo.Roles rr ON rr.role_id = ru.role_id
+            WHERE {filterClause}
+            ORDER BY f.created_at DESC, f.feedback_id DESC;
+            """;
+        cmd.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = userId;
+
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            list.Add(new FeedbackItemResponse(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3),
+                reader.GetString(4),
+                reader.GetInt32(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6),
+                reader.GetString(7),
+                new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(8), DateTimeKind.Utc))));
+        }
+
+        return list;
+    }
+
+    private static async Task<DriverLineupStatusResponse> GetDriverLineupStatusAsync(
+        SqlConnection connection,
+        Guid driverId,
+        CancellationToken cancellationToken)
+    {
+        long? routeId = null;
+        string? routeName = null;
+        int queuePosition = 0;
+        string? status = null;
+
+        await using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT TOP 1 dl.route_id, r.route_name, dl.queue_position, dl.status
+                FROM dbo.DriverLineups dl
+                INNER JOIN dbo.Routes r ON r.route_id = dl.route_id
+                WHERE dl.driver_id = @driverId AND dl.status IN ('Active', 'Waiting')
+                ORDER BY dl.lineup_id DESC;
+                """;
+            cmd.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken))
+            {
+                routeId = reader.GetInt64(0);
+                routeName = reader.GetString(1);
+                queuePosition = reader.GetInt32(2);
+                status = reader.GetString(3);
+            }
+        }
+
+        if (routeId is null)
+        {
+            return new DriverLineupStatusResponse(
+                false,
+                false,
+                0,
+                0,
+                null,
+                null,
+                Array.Empty<LineupEntryResponse>());
+        }
+
+        var allEntries = await LoadAllActiveLineupEntriesAsync(connection, routeId.Value, cancellationToken);
+        var isActive = string.Equals(status, "Active", StringComparison.OrdinalIgnoreCase) && queuePosition == 1;
+        return new DriverLineupStatusResponse(
+            true,
+            isActive,
+            queuePosition,
+            Math.Max(0, queuePosition - 1),
+            routeId,
+            routeName,
+            allEntries);
+    }
+
+    private static async Task<IReadOnlyList<RouteOptionResponse>> LoadRouteOptionsAsync(
+        SqlConnection connection,
+        SqlTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        var routes = new List<RouteOptionResponse>();
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = """
+            SELECT route_id, route_name, origin, destination
+            FROM dbo.Routes
+            ORDER BY route_id;
+            """;
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            routes.Add(new RouteOptionResponse(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3)));
+        }
+        return routes;
+    }
+
+    private static async Task<IReadOnlyList<LineupEntryResponse>> LoadAllActiveLineupEntriesAsync(
+        SqlConnection connection,
+        long? filterRouteId,
+        CancellationToken cancellationToken)
+    {
+        var entries = new List<LineupEntryResponse>();
+        await using var cmd = connection.CreateCommand();
+        var whereClause = filterRouteId.HasValue
+            ? "WHERE dl.status IN ('Active', 'Waiting') AND dl.route_id = @routeId"
+            : "WHERE dl.status IN ('Active', 'Waiting')";
+        cmd.CommandText = $"""
+            SELECT dl.lineup_id, dl.route_id, r.route_name, dl.driver_id,
+                   u.full_name, u.phone_number,
+                   COALESCE(b.bus_name, 'Bus ' + b.plate_number), b.plate_number,
+                   dl.queue_position, dl.status,
+                   CASE WHEN EXISTS (
+                       SELECT 1 FROM dbo.Trips t
+                       WHERE t.driver_id = dl.driver_id AND t.trip_status = 'Scheduled'
+                   ) THEN 1 ELSE 0 END AS has_active_trip,
+                   dl.entered_at
+            FROM dbo.DriverLineups dl
+            INNER JOIN dbo.Routes r ON r.route_id = dl.route_id
+            INNER JOIN dbo.Drivers d ON d.driver_id = dl.driver_id
+            INNER JOIN dbo.Users u ON u.user_id = d.user_id
+            INNER JOIN dbo.DriverAssignments da ON da.driver_id = d.driver_id
+            INNER JOIN dbo.Buses b ON b.bus_id = da.bus_id
+            {whereClause}
+            ORDER BY dl.route_id, dl.queue_position ASC, dl.entered_at ASC;
+            """;
+        if (filterRouteId.HasValue)
+        {
+            cmd.Parameters.Add("@routeId", SqlDbType.BigInt).Value = filterRouteId.Value;
+        }
+
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            entries.Add(new LineupEntryResponse(
+                reader.GetInt64(0),
+                reader.GetInt64(1),
+                reader.GetString(2),
+                reader.GetGuid(3).ToString(),
+                reader.GetString(4),
+                reader.GetString(5),
+                reader.GetString(6),
+                reader.GetString(7),
+                reader.GetInt32(8),
+                reader.GetString(9),
+                reader.GetInt32(10) == 1,
+                new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(11), DateTimeKind.Utc))));
+        }
+
+        return entries;
+    }
+
+    private static async Task AdvanceRouteLineupAsync(
+        SqlConnection connection,
+        SqlTransaction transaction,
+        long routeId,
+        CancellationToken cancellationToken)
+    {
+        var remaining = new List<(long LineupId, Guid DriverUserId, int OldPos, string OldStatus, string RouteName)>();
+        await using (var selectCmd = connection.CreateCommand())
+        {
+            selectCmd.Transaction = transaction;
+            selectCmd.CommandText = """
+                SELECT dl.lineup_id, d.user_id, dl.queue_position, dl.status, r.route_name
+                FROM dbo.DriverLineups dl WITH (UPDLOCK)
+                INNER JOIN dbo.Drivers d ON d.driver_id = dl.driver_id
+                INNER JOIN dbo.Routes r ON r.route_id = dl.route_id
+                WHERE dl.route_id = @routeId AND dl.status IN ('Active', 'Waiting')
+                ORDER BY dl.queue_position ASC, dl.entered_at ASC;
+                """;
+            selectCmd.Parameters.Add("@routeId", SqlDbType.BigInt).Value = routeId;
+            await using var reader = await selectCmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                remaining.Add((
+                    reader.GetInt64(0),
+                    reader.GetGuid(1),
+                    reader.GetInt32(2),
+                    reader.GetString(3),
+                    reader.GetString(4)));
+            }
+        }
+
+        for (var i = 0; i < remaining.Count; i++)
+        {
+            var entry = remaining[i];
+            var newPos = i + 1;
+            var newStatus = newPos == 1 ? "Active" : "Waiting";
+            var becameActive = newPos == 1 && !string.Equals(entry.OldStatus, "Active", StringComparison.OrdinalIgnoreCase);
+            var movedForward = newPos < entry.OldPos;
+
+            await using var updateCmd = connection.CreateCommand();
+            updateCmd.Transaction = transaction;
+            updateCmd.CommandText = """
+                UPDATE dbo.DriverLineups
+                SET queue_position = @newPos,
+                    status = @newStatus,
+                    promoted_at = CASE WHEN @becameActive = 1 THEN SYSUTCDATETIME() ELSE promoted_at END
+                WHERE lineup_id = @lineupId;
+                """;
+            updateCmd.Parameters.Add("@newPos", SqlDbType.Int).Value = newPos;
+            updateCmd.Parameters.Add("@newStatus", SqlDbType.VarChar, 20).Value = newStatus;
+            updateCmd.Parameters.Add("@becameActive", SqlDbType.Bit).Value = becameActive ? 1 : 0;
+            updateCmd.Parameters.Add("@lineupId", SqlDbType.BigInt).Value = entry.LineupId;
+            await updateCmd.ExecuteNonQueryAsync(cancellationToken);
+
+            if (becameActive)
+            {
+                await InsertNotificationAsync(
+                    connection,
+                    transaction,
+                    entry.DriverUserId,
+                    "You Are Now the Active Driver!",
+                    $"The previous active trip on {entry.RouteName} was closed. You are now #1 (Active Trip Owner) in the lineup! You can now add your trip.",
+                    "LineupActive",
+                    null,
+                    cancellationToken);
+            }
+            else if (movedForward)
+            {
+                var ahead = newPos - 1;
+                await InsertNotificationAsync(
+                    connection,
+                    transaction,
+                    entry.DriverUserId,
+                    $"Lineup Moved Forward (#{newPos})",
+                    $"You moved one step forward in the {entry.RouteName} lineup! Your new position is #{newPos} ({ahead} driver(s) in front of you).",
+                    "LineupMoved",
+                    null,
+                    cancellationToken);
+            }
+        }
+    }
+
+    private static async Task InsertNotificationAsync(
+        SqlConnection connection,
+        SqlTransaction? transaction,
+        Guid userId,
+        string title,
+        string message,
+        string notificationType,
+        long? relatedTripId,
+        CancellationToken cancellationToken)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = """
+            INSERT INTO dbo.Notifications
+                (user_id, title, message, notification_type, is_read, related_trip_id, created_at)
+            VALUES
+                (@userId, @title, @message, @type, 0, @relatedTripId, SYSUTCDATETIME());
+            """;
+        cmd.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = userId;
+        cmd.Parameters.Add("@title", SqlDbType.NVarChar, 100).Value = title.Length > 100 ? title[..100] : title;
+        cmd.Parameters.Add("@message", SqlDbType.NVarChar).Value = message;
+        cmd.Parameters.Add("@type", SqlDbType.VarChar, 30).Value = notificationType;
+        cmd.Parameters.Add("@relatedTripId", SqlDbType.BigInt).Value = (object?)relatedTripId ?? DBNull.Value;
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 }

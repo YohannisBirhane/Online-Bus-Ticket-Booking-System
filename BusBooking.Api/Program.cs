@@ -20,6 +20,7 @@ builder.Services.AddSingleton(serviceProvider =>
         connectionString,
         serviceProvider.GetRequiredService<ILogger<DemoDataSeeder>>()));
 builder.Services.AddSingleton<UserSessionStore>();
+builder.Services.AddHostedService<TripReminderBackgroundService>();
 
 var app = builder.Build();
 await new DatabaseBootstrapper(connectionString).InitializeAsync(CancellationToken.None);
@@ -552,7 +553,8 @@ app.MapGet("/api/profile", async (
     }
 
     if (!ApiAuthorization.HasRole(session, "Driver") &&
-        !ApiAuthorization.HasRole(session, "Passenger"))
+        !ApiAuthorization.HasRole(session, "Passenger") &&
+        !ApiAuthorization.HasRole(session, "LineupManager"))
     {
         return Results.Forbid();
     }
@@ -587,7 +589,8 @@ app.MapPut("/api/profile", async (
     }
 
     if (!ApiAuthorization.HasRole(session, "Driver") &&
-        !ApiAuthorization.HasRole(session, "Passenger"))
+        !ApiAuthorization.HasRole(session, "Passenger") &&
+        !ApiAuthorization.HasRole(session, "LineupManager"))
     {
         return Results.Forbid();
     }
@@ -627,7 +630,8 @@ app.MapPut("/api/profile/password", async (
     }
 
     if (!ApiAuthorization.HasRole(session, "Driver") &&
-        !ApiAuthorization.HasRole(session, "Passenger"))
+        !ApiAuthorization.HasRole(session, "Passenger") &&
+        !ApiAuthorization.HasRole(session, "LineupManager"))
     {
         return Results.Forbid();
     }
@@ -653,6 +657,329 @@ app.MapPut("/api/profile/password", async (
         app.Logger.LogError(exception, "Could not update user password.");
         return Results.Json(new { message = "The password could not be updated." },
             statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapGet("/api/routes", async (
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    try
+    {
+        return Results.Ok(await mobileBookingService.GetRoutesAsync(cancellationToken));
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not load routes.");
+        return Results.Json(new { message = "Routes are unavailable." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapGet("/api/lineup/dashboard", async (
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    if (!ApiAuthorization.HasRole(session, "LineupManager"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    try
+    {
+        return Results.Ok(await mobileBookingService.GetLineupManagerDashboardAsync(session.UserId, cancellationToken));
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not load lineup manager dashboard.");
+        return Results.Json(new { message = "The lineup dashboard is unavailable." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapPost("/api/lineup/checkin", async (
+    CheckInDriverRequest request,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    if (!ApiAuthorization.HasRole(session, "LineupManager"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    try
+    {
+        return Results.Ok(await mobileBookingService.CheckInDriverToLineupAsync(session.UserId, request, cancellationToken));
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { message = exception.Message });
+    }
+    catch (BookingConflictException exception)
+    {
+        return Results.Conflict(new { message = exception.Message });
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not check in driver to lineup.");
+        return Results.Json(new { message = "Could not add driver to lineup." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapDelete("/api/lineup/{lineupId}", async (
+    string lineupId,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    if (!ApiAuthorization.HasRole(session, "LineupManager"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    if (!long.TryParse(lineupId, out var parsedLineupId))
+    {
+        return Results.BadRequest(new { message = "Invalid lineup ID format." });
+    }
+
+    try
+    {
+        return Results.Ok(await mobileBookingService.RemoveDriverFromLineupAsync(session.UserId, parsedLineupId, cancellationToken));
+    }
+    catch (BookingConflictException exception)
+    {
+        return Results.Conflict(new { message = exception.Message });
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not remove lineup entry {LineupId}.", lineupId);
+        return Results.Json(new { message = "Could not remove driver from lineup." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapGet("/api/notifications", async (
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    try
+    {
+        return Results.Ok(await mobileBookingService.GetNotificationsAsync(session.UserId, cancellationToken));
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not load notifications.");
+        return Results.Json(new { message = "Notifications are unavailable." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapPut("/api/notifications/{notificationId}/read", async (
+    string notificationId,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    if (!long.TryParse(notificationId, out var parsedId))
+    {
+        return Results.BadRequest(new { message = "Invalid notification ID." });
+    }
+
+    try
+    {
+        await mobileBookingService.MarkNotificationReadAsync(session.UserId, parsedId, cancellationToken);
+        return Results.NoContent();
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not mark notification read.");
+        return Results.Json(new { message = "Could not update notification." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapPut("/api/notifications/read-all", async (
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    try
+    {
+        await mobileBookingService.MarkAllNotificationsReadAsync(session.UserId, cancellationToken);
+        return Results.NoContent();
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not mark all notifications read.");
+        return Results.Json(new { message = "Could not update notifications." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapDelete("/api/notifications/{notificationId}", async (
+    string notificationId,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    if (!long.TryParse(notificationId, out var parsedId))
+    {
+        return Results.BadRequest(new { message = "Invalid notification ID." });
+    }
+
+    try
+    {
+        await mobileBookingService.DeleteNotificationAsync(session.UserId, parsedId, cancellationToken);
+        return Results.NoContent();
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not delete notification.");
+        return Results.Json(new { message = "Could not delete notification." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapDelete("/api/notifications", async (
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    try
+    {
+        await mobileBookingService.DeleteAllNotificationsAsync(session.UserId, cancellationToken);
+        return Results.NoContent();
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not clear notifications.");
+        return Results.Json(new { message = "Could not delete notifications." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapGet("/api/feedback", async (
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Passenger") &&
+        !ApiAuthorization.HasRole(session, "Driver"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    try
+    {
+        return Results.Ok(await mobileBookingService.GetFeedbackBoardAsync(session.UserId, cancellationToken));
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not load feedback board.");
+        return Results.Json(new { message = "Feedback board is unavailable." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapPost("/api/feedback", async (
+    SendFeedbackRequest request,
+    HttpContext context,
+    CancellationToken cancellationToken) =>
+{
+    var session = ApiAuthorization.GetSession(context, sessions);
+    if (session is null)
+    {
+        return Results.Json(new { message = "Session expired or invalid. Please sign in again." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    if (!ApiAuthorization.HasRole(session, "Passenger") &&
+        !ApiAuthorization.HasRole(session, "Driver"))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    try
+    {
+        var item = await mobileBookingService.SendFeedbackAsync(session.UserId, session.RoleName, request, cancellationToken);
+        return Results.Created($"/api/feedback/{item.FeedbackId}", item);
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { message = exception.Message });
+    }
+    catch (BookingNotFoundException exception)
+    {
+        return Results.NotFound(new { message = exception.Message });
+    }
+    catch (SqlException exception)
+    {
+        app.Logger.LogError(exception, "Could not save feedback.");
+        return Results.Json(new { message = "Could not send feedback." }, statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 });
 

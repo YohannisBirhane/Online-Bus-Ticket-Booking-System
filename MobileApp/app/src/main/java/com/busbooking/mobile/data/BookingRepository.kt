@@ -3,10 +3,15 @@ package com.busbooking.mobile.data
 import com.busbooking.mobile.model.BatchReservationResponse
 import com.busbooking.mobile.model.BatchSimulatePaymentRequest
 import com.busbooking.mobile.model.ChangePasswordRequest
+import com.busbooking.mobile.model.CheckInDriverRequest
 import com.busbooking.mobile.model.CreateTripRequest
 import com.busbooking.mobile.model.DriverDashboard
+import com.busbooking.mobile.model.FeedbackBoardResponse
+import com.busbooking.mobile.model.FeedbackItemResponse
+import com.busbooking.mobile.model.LineupManagerDashboardResponse
 import com.busbooking.mobile.model.LoginRequest
 import com.busbooking.mobile.model.LoginResponse
+import com.busbooking.mobile.model.NotificationBoardResponse
 import com.busbooking.mobile.model.PassengerTicketResponse
 import com.busbooking.mobile.model.PassengerTrip
 import com.busbooking.mobile.model.ProfileResponse
@@ -14,6 +19,8 @@ import com.busbooking.mobile.model.ProfileUpdateRequest
 import com.busbooking.mobile.model.ReservationResponse
 import com.busbooking.mobile.model.ReserveSeatRequest
 import com.busbooking.mobile.model.ReserveSeatsBatchRequest
+import com.busbooking.mobile.model.RouteOptionResponse
+import com.busbooking.mobile.model.SendFeedbackRequest
 import com.busbooking.mobile.model.SimulatePaymentRequest
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
@@ -26,6 +33,52 @@ class BookingRepository(private val apiService: ApiService = ApiService.create()
 
     suspend fun login(email: String, password: String): Result<LoginResponse> =
         execute { apiService.login(LoginRequest(email, password)) }
+
+    suspend fun getRoutes(token: String): Result<List<RouteOptionResponse>> =
+        execute { apiService.getRoutes(bearer(token)) }
+
+    suspend fun getLineupManagerDashboard(token: String): Result<LineupManagerDashboardResponse> =
+        execute { apiService.getLineupManagerDashboard(bearer(token)) }
+
+    suspend fun checkInDriverToLineup(
+        token: String,
+        driverId: String,
+        routeId: Long
+    ): Result<LineupManagerDashboardResponse> = execute {
+        apiService.checkInDriverToLineup(bearer(token), CheckInDriverRequest(driverId, routeId))
+    }
+
+    suspend fun removeDriverFromLineup(
+        token: String,
+        lineupId: Long
+    ): Result<LineupManagerDashboardResponse> = execute {
+        apiService.removeDriverFromLineup(bearer(token), lineupId)
+    }
+
+    suspend fun getNotifications(token: String): Result<NotificationBoardResponse> =
+        execute { apiService.getNotifications(bearer(token)) }
+
+    suspend fun markNotificationRead(token: String, notificationId: Long): Result<Unit> =
+        executeUnit { apiService.markNotificationRead(bearer(token), notificationId) }
+
+    suspend fun markAllNotificationsRead(token: String): Result<Unit> =
+        executeUnit { apiService.markAllNotificationsRead(bearer(token)) }
+
+    suspend fun deleteNotification(token: String, notificationId: Long): Result<Unit> =
+        executeUnit { apiService.deleteNotification(bearer(token), notificationId) }
+
+    suspend fun deleteAllNotifications(token: String): Result<Unit> =
+        executeUnit { apiService.deleteAllNotifications(bearer(token)) }
+
+    suspend fun getFeedbackBoard(token: String): Result<FeedbackBoardResponse> =
+        execute { apiService.getFeedbackBoard(bearer(token)) }
+
+    suspend fun sendFeedback(
+        token: String,
+        request: SendFeedbackRequest
+    ): Result<FeedbackItemResponse> = execute {
+        apiService.sendFeedback(bearer(token), request)
+    }
 
     suspend fun getDriverDashboard(token: String): Result<DriverDashboard> =
         execute { apiService.getDriverDashboard(bearer(token)) }

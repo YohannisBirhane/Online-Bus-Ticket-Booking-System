@@ -3,8 +3,11 @@ package com.busbooking.mobile
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.View
+import android.widget.ArrayAdapter
+import android.widget.AutoCompleteTextView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -18,7 +21,13 @@ import com.busbooking.mobile.data.AuthSessionStore
 import com.busbooking.mobile.data.BookingRepository
 import com.busbooking.mobile.model.CreateTripRequest
 import com.busbooking.mobile.model.DriverDashboard
+import com.busbooking.mobile.model.DriverLineupStatus
 import com.busbooking.mobile.model.DriverTrip
+import com.busbooking.mobile.model.FeedbackBoardResponse
+import com.busbooking.mobile.model.FeedbackItemResponse
+import com.busbooking.mobile.model.NotificationBoardResponse
+import com.busbooking.mobile.model.NotificationResponse
+import com.busbooking.mobile.model.SendFeedbackRequest
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
@@ -28,6 +37,8 @@ import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class DriverDashboardActivity : AppCompatActivity() {
@@ -37,6 +48,9 @@ class DriverDashboardActivity : AppCompatActivity() {
     private var startCalendar: Calendar? = null
     private var endCalendar: Calendar? = null
     private var currentDashboard: DriverDashboard? = null
+    private var selectedFeedbackRating: Int = 5
+    private var lastKnownNotificationIds: Set<Long> = emptySet()
+    private var hasInitializedNotifications = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,32 +69,80 @@ class DriverDashboardActivity : AppCompatActivity() {
         }
 
         setupBottomNavigation()
+        setupFeedbackRatingDropdown()
+
         findViewById<MaterialButton>(R.id.btnDriverLogout).setOnClickListener { signOut() }
         findViewById<MaterialButton>(R.id.btnPickStartTime).setOnClickListener { pickTime(isStart = true) }
         findViewById<MaterialButton>(R.id.btnPickEndTime).setOnClickListener { pickTime(isStart = false) }
         findViewById<MaterialButton>(R.id.btnSubmitTrip).setOnClickListener { submitTrip() }
         findViewById<MaterialButton>(R.id.btnSaveDriverProfile).setOnClickListener { saveProfile() }
         findViewById<MaterialButton>(R.id.btnChangeDriverPassword).setOnClickListener { changePassword() }
+        findViewById<MaterialButton>(R.id.btnRefreshDriverLineup).setOnClickListener { loadDashboard() }
+        findViewById<MaterialButton>(R.id.btnDriverMarkAllRead).setOnClickListener { markAllNotificationsRead() }
+        findViewById<MaterialButton>(R.id.btnDriverClearNotifications).setOnClickListener { confirmDeleteAllNotifications() }
+        findViewById<MaterialButton>(R.id.btnSendDriverFeedback).setOnClickListener { sendFeedbackToAdmin() }
 
         loadDashboard()
+        loadNotifications(showToastForNew = false)
+        loadFeedbackBoard()
+        startLivePolling()
+    }
+
+    private fun startLivePolling() {
+        lifecycleScope.launch {
+            while (isActive) {
+                delay(15_000)
+                loadDashboard(silent = true)
+                loadNotifications(showToastForNew = true)
+            }
+        }
     }
 
     private fun setupBottomNavigation() {
         val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNavDriver)
         val tripTab = findViewById<View>(R.id.scrollDriverTripTab)
+        val lineupTab = findViewById<View>(R.id.scrollDriverLineupTab)
+        val notificationsTab = findViewById<View>(R.id.scrollDriverNotificationsTab)
+        val feedbackTab = findViewById<View>(R.id.scrollDriverFeedbackTab)
         val profileTab = findViewById<View>(R.id.scrollDriverProfileTab)
         val headerTitle = findViewById<TextView>(R.id.tvDriverHeaderTitle)
 
+        fun hideAllTabs() {
+            tripTab.visibility = View.GONE
+            lineupTab.visibility = View.GONE
+            notificationsTab.visibility = View.GONE
+            feedbackTab.visibility = View.GONE
+            profileTab.visibility = View.GONE
+        }
+
         bottomNav.setOnItemSelectedListener { item ->
+            hideAllTabs()
             when (item.itemId) {
                 R.id.nav_driver_trips -> {
                     tripTab.visibility = View.VISIBLE
-                    profileTab.visibility = View.GONE
                     headerTitle.text = "Driver Workspace"
+                    loadDashboard()
+                    true
+                }
+                R.id.nav_driver_lineup -> {
+                    lineupTab.visibility = View.VISIBLE
+                    headerTitle.text = "Live Lineup Board"
+                    loadDashboard()
+                    true
+                }
+                R.id.nav_driver_notifications -> {
+                    notificationsTab.visibility = View.VISIBLE
+                    headerTitle.text = "Notification Board"
+                    loadNotifications(showToastForNew = false)
+                    true
+                }
+                R.id.nav_driver_feedback -> {
+                    feedbackTab.visibility = View.VISIBLE
+                    headerTitle.text = "Feedback Dashboard"
+                    loadFeedbackBoard()
                     true
                 }
                 R.id.nav_driver_profile -> {
-                    tripTab.visibility = View.GONE
                     profileTab.visibility = View.VISIBLE
                     headerTitle.text = "Profile & Settings"
                     true
@@ -90,21 +152,38 @@ class DriverDashboardActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadDashboard() {
+    private fun setupFeedbackRatingDropdown() {
+        val ratings = arrayOf(
+            "5 - Excellent",
+            "4 - Good",
+            "3 - Average",
+            "2 - Poor",
+            "1 - Very Poor"
+        )
+        val ratingValues = intArrayOf(5, 4, 3, 2, 1)
+        val actv = findViewById<AutoCompleteTextView>(R.id.actvDriverFeedbackRating)
+        actv.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, ratings))
+        actv.setOnItemClickListener { _, _, position, _ ->
+            selectedFeedbackRating = ratingValues[position]
+        }
+    }
+
+    private fun loadDashboard(silent: Boolean = false) {
         val token = session?.accessToken ?: return signOut()
         val progress = findViewById<ProgressBar>(R.id.driverProgress)
-        progress.visibility = View.VISIBLE
+        if (!silent) progress.visibility = View.VISIBLE
         lifecycleScope.launch {
             repository.getDriverDashboard(token)
                 .onSuccess(::renderDashboard)
-                .onFailure(::showError)
-            progress.visibility = View.GONE
+                .onFailure { if (!silent) showError(it) }
+            if (!silent) progress.visibility = View.GONE
         }
     }
 
     private fun renderDashboard(dashboard: DriverDashboard) {
         currentDashboard = dashboard
         val assignment = dashboard.assignment
+        val lineup = dashboard.lineup
 
         findViewById<TextView>(R.id.tvDriverGreeting).text = "Hello, ${dashboard.profile.fullName}"
         findViewById<TextView>(R.id.tvDriverNamePhoneFixed).text =
@@ -121,26 +200,48 @@ class DriverDashboardActivity : AppCompatActivity() {
         findViewById<TextInputEditText>(R.id.etDriverEmail).setText(dashboard.profile.email)
         findViewById<TextInputEditText>(R.id.etDriverPhone).setText(dashboard.profile.phoneNumber)
 
-        // Enforce 1 Active Trip Limit
+        // Enforce Active Lineup Owner + 1 Active Trip Limit
         val hasActiveTrip = dashboard.trips.any { it.status == "Scheduled" }
+        val isActiveInLineup = lineup?.isActive == true
         val btnSubmit = findViewById<MaterialButton>(R.id.btnSubmitTrip)
         val btnStart = findViewById<MaterialButton>(R.id.btnPickStartTime)
         val btnEnd = findViewById<MaterialButton>(R.id.btnPickEndTime)
         val tvNotice = findViewById<TextView>(R.id.tvOneTripLimitNotice)
 
-        if (hasActiveTrip) {
-            btnSubmit.isEnabled = false
-            btnStart.isEnabled = false
-            btnEnd.isEnabled = false
-            tvNotice.text = "You already have an active scheduled trip (Limit: 1 active trip). Delete or complete it to schedule another."
-            tvNotice.setTextColor(getColor(R.color.ink_muted))
-        } else {
-            btnSubmit.isEnabled = true
-            btnStart.isEnabled = true
-            btnEnd.isEnabled = true
-            tvNotice.text = "Select Departure & Arrival Times"
-            tvNotice.setTextColor(getColor(R.color.ink))
+        when {
+            hasActiveTrip -> {
+                btnSubmit.isEnabled = false
+                btnStart.isEnabled = false
+                btnEnd.isEnabled = false
+                tvNotice.text = "You are the Active Trip Owner (#1). Delete your current trip after all seats are sold to advance the lineup."
+                tvNotice.setTextColor(getColor(R.color.ink_muted))
+            }
+            lineup == null || !lineup.inLineup -> {
+                btnSubmit.isEnabled = false
+                btnStart.isEnabled = false
+                btnEnd.isEnabled = false
+                tvNotice.text = "Not checked into station lineup. Ask the Driver Lineup Manager to add you for your route."
+                tvNotice.setTextColor(getColor(R.color.brand_coral))
+            }
+            !isActiveInLineup -> {
+                btnSubmit.isEnabled = false
+                btnStart.isEnabled = false
+                btnEnd.isEnabled = false
+                val ahead = lineup.driversAheadCount
+                tvNotice.text = "Lineup Position #${lineup.queuePosition} (${ahead} driver(s) in front of you). Only the Active driver (#1) can add a trip."
+                tvNotice.setTextColor(getColor(R.color.brand_coral))
+            }
+            else -> {
+                btnSubmit.isEnabled = true
+                btnStart.isEnabled = true
+                btnEnd.isEnabled = true
+                tvNotice.text = "You are #1 ACTIVE for ${lineup.routeName ?: "your route"}! Select Departure & Arrival Times."
+                tvNotice.setTextColor(getColor(R.color.brand_teal))
+            }
         }
+
+        // Render Live Lineup Board Tab
+        renderLineupBoard(lineup, dashboard.profile.fullName)
 
         // Render Trip List
         val tripList = findViewById<LinearLayout>(R.id.driverTripList)
@@ -148,6 +249,317 @@ class DriverDashboardActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvDriverEmptyTrips).visibility =
             if (dashboard.trips.isEmpty()) View.VISIBLE else View.GONE
         dashboard.trips.forEach { trip -> tripList.addView(createTripCard(trip)) }
+    }
+
+    private fun renderLineupBoard(lineup: DriverLineupStatus?, myName: String) {
+        val badgeView = findViewById<TextView>(R.id.tvDriverLineupBadge)
+        val detailsView = findViewById<TextView>(R.id.tvDriverLineupDetails)
+        val listView = findViewById<LinearLayout>(R.id.driverLineupList)
+        val emptyView = findViewById<TextView>(R.id.tvEmptyDriverLineup)
+
+        listView.removeAllViews()
+
+        if (lineup == null || !lineup.inLineup) {
+            badgeView.text = "Not Checked In"
+            badgeView.setTextColor(getColor(R.color.ink_muted))
+            detailsView.text = "Enter the bus station and tell the Driver Lineup Manager your route to join the lineup."
+            emptyView.visibility = View.VISIBLE
+            return
+        }
+
+        emptyView.visibility = if (lineup.routeQueue.isEmpty()) View.VISIBLE else View.GONE
+
+        if (lineup.isActive) {
+            badgeView.text = "YOU ARE ACTIVE (#1)"
+            badgeView.setTextColor(getColor(R.color.brand_teal))
+            detailsView.text = "Route: ${lineup.routeName}\n0 drivers in front of you. You own the active trip slot!"
+        } else {
+            badgeView.text = "IN LINEUP — POSITION #${lineup.queuePosition}"
+            badgeView.setTextColor(getColor(R.color.brand_coral))
+            detailsView.text = "Route: ${lineup.routeName}\n${lineup.driversAheadCount} driver(s) in front of you. You will be notified when you move forward and when you become Active."
+        }
+
+        lineup.routeQueue.forEach { entry ->
+            val isMe = entry.driverName.equals(myName, ignoreCase = true) ||
+                entry.queuePosition == lineup.queuePosition
+            val card = MaterialCardView(this).apply {
+                radius = dp(14).toFloat()
+                cardElevation = dp(1).toFloat()
+                strokeWidth = dp(if (isMe) 2 else 1)
+                setStrokeColor(getColor(if (entry.queuePosition == 1) R.color.brand_teal else if (isMe) R.color.brand_coral else R.color.card_border))
+                setCardBackgroundColor(getColor(R.color.card_surface))
+                val params = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                params.topMargin = dp(10)
+                layoutParams = params
+            }
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+            }
+            val roleTag = if (entry.queuePosition == 1) "ACTIVE TRIP OWNER" else "WAITING"
+            val youTag = if (isMe) " (YOU)" else ""
+            val tripState = if (entry.hasActiveTrip) " · Trip Posted" else ""
+
+            content.addView(label("#${entry.queuePosition} $roleTag — ${entry.driverName}$youTag", 15, true))
+            content.addView(label("${entry.busName} (${entry.plateNumber}) · ${entry.driverPhone}$tripState", 13))
+            card.addView(content)
+            listView.addView(card)
+        }
+    }
+
+    private fun loadNotifications(showToastForNew: Boolean) {
+        val token = session?.accessToken ?: return
+        lifecycleScope.launch {
+            repository.getNotifications(token)
+                .onSuccess { board ->
+                    updateNotificationBadge(board.unreadCount)
+                    renderNotificationBoard(board)
+                    if (hasInitializedNotifications && showToastForNew) {
+                        val newestUnread = board.notifications.firstOrNull {
+                            !it.isRead && it.notificationId !in lastKnownNotificationIds
+                        }
+                        if (newestUnread != null) {
+                            Snackbar.make(
+                                findViewById(R.id.driverRoot),
+                                "${newestUnread.title}: ${newestUnread.message}",
+                                Snackbar.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    lastKnownNotificationIds = board.notifications.map { it.notificationId }.toSet()
+                    hasInitializedNotifications = true
+                }
+        }
+    }
+
+    private fun updateNotificationBadge(unreadCount: Int) {
+        val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNavDriver)
+        if (unreadCount > 0) {
+            val badge = bottomNav.getOrCreateBadge(R.id.nav_driver_notifications)
+            badge.isVisible = true
+            badge.number = unreadCount
+        } else {
+            bottomNav.removeBadge(R.id.nav_driver_notifications)
+        }
+    }
+
+    private fun renderNotificationBoard(board: NotificationBoardResponse) {
+        val list = findViewById<LinearLayout>(R.id.driverNotificationList)
+        val empty = findViewById<TextView>(R.id.tvEmptyDriverNotifications)
+        list.removeAllViews()
+        empty.visibility = if (board.notifications.isEmpty()) View.VISIBLE else View.GONE
+
+        board.notifications.forEach { item ->
+            list.addView(createNotificationCard(item))
+        }
+    }
+
+    private fun createNotificationCard(item: NotificationResponse): View {
+        val card = MaterialCardView(this).apply {
+            radius = dp(14).toFloat()
+            cardElevation = dp(1).toFloat()
+            strokeWidth = dp(if (item.isRead) 1 else 2)
+            setStrokeColor(getColor(if (item.isRead) R.color.card_border else R.color.brand_teal))
+            setCardBackgroundColor(getColor(R.color.card_surface))
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            params.topMargin = dp(10)
+            layoutParams = params
+        }
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+
+        val unreadTag = if (!item.isRead) "NEW · " else ""
+        content.addView(label("$unreadTag${item.title}", 15, true))
+        content.addView(label(item.message, 13))
+        content.addView(label(formatDeparture(item.createdAt), 12))
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+
+        if (!item.isRead) {
+            val markBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = "Mark Read"
+                isAllCaps = false
+                textSize = 12f
+                setOnClickListener {
+                    val token = session?.accessToken ?: return@setOnClickListener
+                    lifecycleScope.launch {
+                        repository.markNotificationRead(token, item.notificationId)
+                            .onSuccess { loadNotifications(showToastForNew = false) }
+                            .onFailure(::showError)
+                    }
+                }
+            }
+            actions.addView(markBtn)
+        }
+
+        val deleteBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Delete"
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(getColor(R.color.danger_red))
+            strokeColor = ColorStateList.valueOf(getColor(R.color.danger_red))
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            if (!item.isRead) lp.marginStart = dp(8)
+            layoutParams = lp
+            setOnClickListener {
+                val token = session?.accessToken ?: return@setOnClickListener
+                lifecycleScope.launch {
+                    repository.deleteNotification(token, item.notificationId)
+                        .onSuccess { loadNotifications(showToastForNew = false) }
+                        .onFailure(::showError)
+                }
+            }
+        }
+        actions.addView(deleteBtn)
+        content.addView(actions)
+        card.addView(content)
+        return card
+    }
+
+    private fun markAllNotificationsRead() {
+        val token = session?.accessToken ?: return signOut()
+        lifecycleScope.launch {
+            repository.markAllNotificationsRead(token)
+                .onSuccess { loadNotifications(showToastForNew = false) }
+                .onFailure(::showError)
+        }
+    }
+
+    private fun confirmDeleteAllNotifications() {
+        AlertDialog.Builder(this)
+            .setTitle("Delete All Notifications")
+            .setMessage("Are you sure you want to delete all notifications from your board?")
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("Delete All") { _, _ ->
+                val token = session?.accessToken ?: return@setPositiveButton
+                lifecycleScope.launch {
+                    repository.deleteAllNotifications(token)
+                        .onSuccess { loadNotifications(showToastForNew = false) }
+                        .onFailure(::showError)
+                }
+            }
+            .show()
+    }
+
+    private fun loadFeedbackBoard() {
+        val token = session?.accessToken ?: return signOut()
+        lifecycleScope.launch {
+            repository.getFeedbackBoard(token)
+                .onSuccess(::renderFeedbackBoard)
+                .onFailure(::showError)
+        }
+    }
+
+    private fun renderFeedbackBoard(board: FeedbackBoardResponse) {
+        val receivedList = findViewById<LinearLayout>(R.id.driverReceivedFeedbackList)
+        val emptyReceived = findViewById<TextView>(R.id.tvEmptyDriverReceivedFeedback)
+        receivedList.removeAllViews()
+        emptyReceived.visibility = if (board.receivedFeedbacks.isEmpty()) View.VISIBLE else View.GONE
+        board.receivedFeedbacks.forEach { item ->
+            receivedList.addView(createFeedbackCard(item, isReceived = true))
+        }
+
+        val sentList = findViewById<LinearLayout>(R.id.driverSentFeedbackList)
+        val emptySent = findViewById<TextView>(R.id.tvEmptyDriverSentFeedback)
+        sentList.removeAllViews()
+        emptySent.visibility = if (board.sentFeedbacks.isEmpty()) View.VISIBLE else View.GONE
+        board.sentFeedbacks.forEach { item ->
+            sentList.addView(createFeedbackCard(item, isReceived = false))
+        }
+    }
+
+    private fun createFeedbackCard(item: FeedbackItemResponse, isReceived: Boolean): View {
+        val card = MaterialCardView(this).apply {
+            radius = dp(14).toFloat()
+            cardElevation = dp(1).toFloat()
+            strokeWidth = dp(1)
+            setStrokeColor(getColor(R.color.card_border))
+            setCardBackgroundColor(getColor(R.color.card_surface))
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            params.topMargin = dp(10)
+            layoutParams = params
+        }
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+
+        val header = if (isReceived) {
+            "From: ${item.senderName} (${item.senderRole}) · ${item.rating}/5 ★"
+        } else {
+            "To: ${item.recipientName} · ${item.rating}/5 ★"
+        }
+        content.addView(label(header, 15, true))
+        if (!item.subject.isNullOrBlank()) {
+            content.addView(label("Subject: ${item.subject}", 13, true))
+        }
+        content.addView(label(item.comment, 14))
+        content.addView(label(formatDeparture(item.createdAt), 12))
+        card.addView(content)
+        return card
+    }
+
+    private fun sendFeedbackToAdmin() {
+        val token = session?.accessToken ?: return signOut()
+        val subjectInput = findViewById<TextInputEditText>(R.id.etDriverFeedbackSubject)
+        val commentInput = findViewById<TextInputEditText>(R.id.etDriverFeedbackComment)
+        val subject = subjectInput.text?.toString()?.trim()?.takeIf { it.isNotBlank() }
+        val comment = commentInput.text?.toString()?.trim().orEmpty()
+
+        if (comment.isBlank()) {
+            Snackbar.make(
+                findViewById(R.id.driverRoot),
+                "Please enter your feedback message.",
+                Snackbar.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        val btn = findViewById<MaterialButton>(R.id.btnSendDriverFeedback)
+        btn.isEnabled = false
+        lifecycleScope.launch {
+            repository.sendFeedback(
+                token,
+                SendFeedbackRequest(
+                    recipientType = "Admin",
+                    recipientUserId = null,
+                    rating = selectedFeedbackRating,
+                    subject = subject,
+                    comment = comment
+                )
+            )
+                .onSuccess {
+                    subjectInput.setText("")
+                    commentInput.setText("")
+                    Snackbar.make(
+                        findViewById(R.id.driverRoot),
+                        "Feedback sent to System Admin (Default).",
+                        Snackbar.LENGTH_LONG
+                    ).show()
+                    loadFeedbackBoard()
+                }
+                .onFailure(::showError)
+            btn.isEnabled = true
+        }
     }
 
     private fun createTripCard(trip: DriverTrip): View {
@@ -316,7 +728,7 @@ class DriverDashboardActivity : AppCompatActivity() {
     private fun confirmDeleteTrip(trip: DriverTrip) {
         AlertDialog.Builder(this)
             .setTitle("Delete Trip")
-            .setMessage("All seats for this trip have been sold out. Are you sure you want to delete and complete this trip record?")
+            .setMessage("All seats for this trip have been sold out. Delete this trip and pass the Active slot to the next driver in the lineup?")
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton("Delete Trip") { _, _ -> deleteTrip(trip.tripId) }
             .show()
@@ -327,9 +739,10 @@ class DriverDashboardActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repository.deleteTrip(token, tripId)
                 .onSuccess {
-                    Snackbar.make(findViewById(R.id.driverRoot), "Trip deleted. You can now schedule another trip.", Snackbar.LENGTH_LONG)
+                    Snackbar.make(findViewById(R.id.driverRoot), "Trip deleted and next lineup driver notified.", Snackbar.LENGTH_LONG)
                         .show()
                     loadDashboard()
+                    loadNotifications(showToastForNew = false)
                 }
                 .onFailure(::showError)
         }
@@ -404,8 +817,9 @@ class DriverDashboardActivity : AppCompatActivity() {
         }
 
     private fun formatDeparture(value: String): String {
+        val cleaned = value.replace("Z", "+00:00").replace(Regex("\\.\\d+(?=[+-])"), "")
         val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US)
-        val date = parser.parse(value, ParsePosition(0)) ?: return value
+        val date = parser.parse(cleaned, ParsePosition(0)) ?: return value
         return SimpleDateFormat("EEE, MMM d 'at' h:mm a", Locale.getDefault()).format(date)
     }
 
