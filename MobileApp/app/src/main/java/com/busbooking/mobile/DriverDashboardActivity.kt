@@ -41,7 +41,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-class DriverDashboardActivity : AppCompatActivity() {
+class DriverDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActivity() {
     private val repository = BookingRepository()
     private val session get() = AuthSessionStore.session
 
@@ -322,6 +322,13 @@ class DriverDashboardActivity : AppCompatActivity() {
                             !it.isRead && it.notificationId !in lastKnownNotificationIds
                         }
                         if (newestUnread != null) {
+                            com.busbooking.mobile.notification.NotificationHelper.showNotification(
+                                context = this@DriverDashboardActivity,
+                                notificationId = newestUnread.notificationId,
+                                title = newestUnread.title,
+                                message = newestUnread.message,
+                                role = "Driver"
+                            )
                             Snackbar.make(
                                 findViewById(R.id.driverRoot),
                                 "${newestUnread.title}: ${newestUnread.message}",
@@ -787,7 +794,7 @@ class DriverDashboardActivity : AppCompatActivity() {
     }
 
     private fun signOut() {
-        AuthSessionStore.clear()
+        AuthSessionStore.clear(applicationContext)
         val intent = Intent(this, MainActivity::class.java)
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         startActivity(intent)

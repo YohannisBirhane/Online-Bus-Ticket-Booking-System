@@ -188,6 +188,7 @@ interface ApiService {
 
         fun create(): ApiService {
             val okHttpClient = OkHttpClient.Builder()
+                .addInterceptor(com.busbooking.mobile.network.AuthInterceptor())
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)

@@ -29,7 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-class LineupManagerDashboardActivity : AppCompatActivity() {
+class LineupManagerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActivity() {
 
     private val repository = BookingRepository()
     private val session get() = AuthSessionStore.session
@@ -285,7 +285,7 @@ class LineupManagerDashboardActivity : AppCompatActivity() {
     }
 
     private fun signOut() {
-        AuthSessionStore.clear()
+        AuthSessionStore.clear(applicationContext)
         val intent = Intent(this, MainActivity::class.java)
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         startActivity(intent)

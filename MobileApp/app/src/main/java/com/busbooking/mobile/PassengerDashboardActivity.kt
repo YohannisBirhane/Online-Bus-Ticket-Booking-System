@@ -42,7 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-class PassengerDashboardActivity : AppCompatActivity() {
+class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActivity() {
     private val repository = BookingRepository()
     private val session get() = AuthSessionStore.session
 
@@ -74,6 +74,11 @@ class PassengerDashboardActivity : AppCompatActivity() {
         }
 
         setupBottomNavigation()
+        findViewById<MaterialButton>(R.id.btnPassengerAppGuide)?.setOnClickListener {
+            com.busbooking.mobile.ui.components.GuideDialogHelper.showGuideIfNeeded(this, forceShow = true)
+        }
+        com.busbooking.mobile.ui.components.GuideDialogHelper.showGuideIfNeeded(this, forceShow = false)
+
         findViewById<MaterialButton>(R.id.btnPassengerLogout).setOnClickListener { signOut() }
         findViewById<MaterialButton>(R.id.btnSavePassengerProfile).setOnClickListener { saveProfile() }
         findViewById<MaterialButton>(R.id.btnChangePassengerPassword).setOnClickListener { changePassword() }
@@ -681,6 +686,13 @@ class PassengerDashboardActivity : AppCompatActivity() {
                             !it.isRead && it.notificationId !in lastKnownNotificationIds
                         }
                         if (newestUnread != null) {
+                            com.busbooking.mobile.notification.NotificationHelper.showNotification(
+                                context = this@PassengerDashboardActivity,
+                                notificationId = newestUnread.notificationId,
+                                title = newestUnread.title,
+                                message = newestUnread.message,
+                                role = "Passenger"
+                            )
                             Snackbar.make(
                                 findViewById(R.id.passengerRoot),
                                 "${newestUnread.title}: ${newestUnread.message}",
@@ -969,7 +981,7 @@ class PassengerDashboardActivity : AppCompatActivity() {
     }
 
     private fun signOut() {
-        AuthSessionStore.clear()
+        AuthSessionStore.clear(applicationContext)
         val intent = Intent(this, MainActivity::class.java)
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         startActivity(intent)

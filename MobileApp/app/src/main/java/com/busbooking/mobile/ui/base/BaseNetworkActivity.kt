@@ -1,0 +1,73 @@
+package com.busbooking.mobile.ui.base
+
+import android.graphics.Color
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.busbooking.mobile.R
+import com.busbooking.mobile.network.NetworkMonitor
+import kotlinx.coroutines.launch
+
+abstract class BaseNetworkActivity : AppCompatActivity() {
+
+    private var bannerView: View? = null
+    private var bannerText: TextView? = null
+    private var wasOffline = false
+
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        setupNetworkBanner()
+        observeNetworkState()
+    }
+
+    private fun setupNetworkBanner() {
+        val rootView = findViewById<ViewGroup>(android.R.id.content) ?: return
+        val contentChild = rootView.getChildAt(0) as? ViewGroup ?: return
+
+        bannerView = layoutInflater.inflate(R.layout.layout_network_banner, contentChild, false)
+        bannerText = bannerView?.findViewById(R.id.tvNetworkBannerText)
+
+        contentChild.addView(bannerView, 0)
+    }
+
+    private fun observeNetworkState() {
+        val networkMonitor = NetworkMonitor.getInstance(this)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                networkMonitor.isOnline.collect { isOnline ->
+                    updateNetworkBanner(isOnline)
+                }
+            }
+        }
+    }
+
+    private fun updateNetworkBanner(isOnline: Boolean) {
+        val banner = bannerView ?: return
+        val text = bannerText ?: return
+
+        if (!isOnline) {
+            wasOffline = true
+            banner.setBackgroundColor(Color.parseColor("#D32F2F")) // Red
+            text.text = "⚠️ No internet connection. Please check your network or Airplane mode."
+            banner.visibility = View.VISIBLE
+        } else {
+            if (wasOffline) {
+                banner.setBackgroundColor(Color.parseColor("#388E3C")) // Green
+                text.text = "✓ Internet connection restored"
+                banner.visibility = View.VISIBLE
+                banner.postDelayed({
+                    banner.visibility = View.GONE
+                }, 2500)
+                wasOffline = false
+            } else {
+                banner.visibility = View.GONE
+            }
+        }
+    }
+}

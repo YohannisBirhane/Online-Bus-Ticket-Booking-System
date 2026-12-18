@@ -34,7 +34,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
             android:gravity="center"
-            android:text="Passenger Login"
+            android:text="Account Sign In"
             android:textColor="@color/ink"
             android:textSize="27sp"
             android:textStyle="bold" />
@@ -46,9 +46,9 @@
             android:layout_marginTop="8dp"
             android:gravity="center"
             android:lineSpacingExtra="3dp"
-            android:text="Enter your email and password to access your account."
+            android:text="Enter your email and password to access your Passenger, Driver, or Lineup Manager account."
             android:textColor="@color/ink_muted"
-            android:textSize="15sp" />
+            android:textSize="14sp" />
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
@@ -125,7 +125,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Passenger Signup Option (Visible ONLY for Passengers) -->
+        <!-- Passenger Signup Option -->
         <LinearLayout
             android:id="@+id/layoutPassengerSignup"
             android:layout_width="match_parent"
