@@ -62,7 +62,7 @@ data class PassengerManifestEntry(
     @SerializedName("phoneNumber")
     val phoneNumber: String,
     @SerializedName("seatNumber")
-    val seatNumber: Int,
+    val seatNumber: String,
     @SerializedName("ticketNumber")
     val ticketNumber: String,
     @SerializedName("isBoarded")
@@ -102,13 +102,59 @@ data class DriverTrip(
     val passengers: List<PassengerManifestEntry>
 )
 
+data class LineupEntryResponse(
+    @SerializedName("lineupId")
+    val lineupId: Long,
+    @SerializedName("routeId")
+    val routeId: Long,
+    @SerializedName("routeName")
+    val routeName: String,
+    @SerializedName("driverId")
+    val driverId: String,
+    @SerializedName("driverName")
+    val driverName: String,
+    @SerializedName("driverPhone")
+    val driverPhone: String,
+    @SerializedName("busName")
+    val busName: String,
+    @SerializedName("plateNumber")
+    val plateNumber: String,
+    @SerializedName("queuePosition")
+    val queuePosition: Int,
+    @SerializedName("status")
+    val status: String,
+    @SerializedName("hasActiveTrip")
+    val hasActiveTrip: Boolean,
+    @SerializedName("enteredAt")
+    val enteredAt: String
+)
+
+data class DriverLineupStatus(
+    @SerializedName("inLineup")
+    val inLineup: Boolean,
+    @SerializedName("isActive")
+    val isActive: Boolean,
+    @SerializedName("queuePosition")
+    val queuePosition: Int,
+    @SerializedName("driversAheadCount")
+    val driversAheadCount: Int,
+    @SerializedName("routeId")
+    val routeId: Long?,
+    @SerializedName("routeName")
+    val routeName: String?,
+    @SerializedName("routeQueue")
+    val routeQueue: List<LineupEntryResponse>
+)
+
 data class DriverDashboard(
     @SerializedName("profile")
     val profile: ProfileResponse,
     @SerializedName("assignment")
     val assignment: DriverAssignment,
     @SerializedName("trips")
-    val trips: List<DriverTrip>
+    val trips: List<DriverTrip>,
+    @SerializedName("lineup")
+    val lineup: DriverLineupStatus?
 )
 
 data class CreateTripRequest(
@@ -258,7 +304,7 @@ data class PassengerTicketResponse(
     @SerializedName("plateNumber")
     val plateNumber: String,
     @SerializedName("seatNumber")
-    val seatNumber: Int,
+    val seatNumber: String,
     @SerializedName("seatsBought")
     val seatsBought: Int,
     @SerializedName("totalAmount")
@@ -269,4 +315,153 @@ data class PassengerTicketResponse(
     val departureTime: String,
     @SerializedName("ticketStatus")
     val ticketStatus: String
+)
+
+data class RouteOptionResponse(
+    @SerializedName("routeId")
+    val routeId: Long,
+    @SerializedName("routeName")
+    val routeName: String,
+    @SerializedName("origin")
+    val origin: String,
+    @SerializedName("destination")
+    val destination: String
+)
+
+data class StationDriverOptionResponse(
+    @SerializedName("driverId")
+    val driverId: String,
+    @SerializedName("userId")
+    val userId: String,
+    @SerializedName("fullName")
+    val fullName: String,
+    @SerializedName("phoneNumber")
+    val phoneNumber: String,
+    @SerializedName("busName")
+    val busName: String,
+    @SerializedName("plateNumber")
+    val plateNumber: String,
+    @SerializedName("currentRouteId")
+    val currentRouteId: Long,
+    @SerializedName("currentRouteName")
+    val currentRouteName: String,
+    @SerializedName("hasActiveTrip")
+    val hasActiveTrip: Boolean,
+    @SerializedName("inLineup")
+    val inLineup: Boolean,
+    @SerializedName("lineupPosition")
+    val lineupPosition: Int?
+)
+
+data class RouteLineupGroupResponse(
+    @SerializedName("routeId")
+    val routeId: Long,
+    @SerializedName("routeName")
+    val routeName: String,
+    @SerializedName("origin")
+    val origin: String,
+    @SerializedName("destination")
+    val destination: String,
+    @SerializedName("hasActiveTrip")
+    val hasActiveTrip: Boolean,
+    @SerializedName("activeDriverName")
+    val activeDriverName: String?,
+    @SerializedName("queue")
+    val queue: List<LineupEntryResponse>
+)
+
+data class LineupManagerDashboardResponse(
+    @SerializedName("profile")
+    val profile: ProfileResponse,
+    @SerializedName("routes")
+    val routes: List<RouteOptionResponse>,
+    @SerializedName("drivers")
+    val drivers: List<StationDriverOptionResponse>,
+    @SerializedName("routeLineups")
+    val routeLineups: List<RouteLineupGroupResponse>
+)
+
+data class CheckInDriverRequest(
+    @SerializedName("driverId")
+    val driverId: String,
+    @SerializedName("routeId")
+    val routeId: Long
+)
+
+data class NotificationResponse(
+    @SerializedName("notificationId")
+    val notificationId: Long,
+    @SerializedName("title")
+    val title: String,
+    @SerializedName("message")
+    val message: String,
+    @SerializedName("notificationType")
+    val notificationType: String,
+    @SerializedName("isRead")
+    val isRead: Boolean,
+    @SerializedName("createdAt")
+    val createdAt: String
+)
+
+data class NotificationBoardResponse(
+    @SerializedName("unreadCount")
+    val unreadCount: Int,
+    @SerializedName("notifications")
+    val notifications: List<NotificationResponse>
+)
+
+data class FeedbackRecipientDriverResponse(
+    @SerializedName("userId")
+    val userId: String,
+    @SerializedName("driverName")
+    val driverName: String,
+    @SerializedName("plateNumber")
+    val plateNumber: String,
+    @SerializedName("routeName")
+    val routeName: String
+)
+
+data class FeedbackItemResponse(
+    @SerializedName("feedbackId")
+    val feedbackId: Long,
+    @SerializedName("senderName")
+    val senderName: String,
+    @SerializedName("senderRole")
+    val senderRole: String,
+    @SerializedName("recipientName")
+    val recipientName: String,
+    @SerializedName("recipientRole")
+    val recipientRole: String,
+    @SerializedName("rating")
+    val rating: Int,
+    @SerializedName("subject")
+    val subject: String?,
+    @SerializedName("comment")
+    val comment: String,
+    @SerializedName("createdAt")
+    val createdAt: String
+)
+
+data class SendFeedbackRequest(
+    @SerializedName("recipientType")
+    val recipientType: String,
+    @SerializedName("recipientUserId")
+    val recipientUserId: String?,
+    @SerializedName("rating")
+    val rating: Int,
+    @SerializedName("subject")
+    val subject: String?,
+    @SerializedName("comment")
+    val comment: String,
+    @SerializedName("tripId")
+    val tripId: Long? = null
+)
+
+data class FeedbackBoardResponse(
+    @SerializedName("availableDrivers")
+    val availableDrivers: List<FeedbackRecipientDriverResponse>,
+    @SerializedName("receivedFeedbacks")
+    val receivedFeedbacks: List<FeedbackItemResponse>,
+    @SerializedName("sentFeedbacks")
+    val sentFeedbacks: List<FeedbackItemResponse>
 )

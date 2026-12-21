@@ -45,7 +45,7 @@ public sealed record DriverAssignmentResponse(
 public sealed record PassengerManifestEntry(
     string PassengerName,
     string PhoneNumber,
-    int SeatNumber,
+    string SeatNumber,
     string TicketNumber,
     int TotalTicketsForPassenger);
 
@@ -63,10 +63,34 @@ public sealed record DriverTripResponse(
     int SeatsAvailable,
     IReadOnlyList<PassengerManifestEntry> Passengers);
 
+public sealed record LineupEntryResponse(
+    long LineupId,
+    long RouteId,
+    string RouteName,
+    string DriverId,
+    string DriverName,
+    string DriverPhone,
+    string BusName,
+    string PlateNumber,
+    int QueuePosition,
+    string Status,
+    bool HasActiveTrip,
+    DateTimeOffset EnteredAt);
+
+public sealed record DriverLineupStatusResponse(
+    bool InLineup,
+    bool IsActive,
+    int QueuePosition,
+    int DriversAheadCount,
+    long? RouteId,
+    string? RouteName,
+    IReadOnlyList<LineupEntryResponse> RouteQueue);
+
 public sealed record DriverDashboardResponse(
     ProfileResponse Profile,
     DriverAssignmentResponse Assignment,
-    IReadOnlyList<DriverTripResponse> Trips);
+    IReadOnlyList<DriverTripResponse> Trips,
+    DriverLineupStatusResponse Lineup);
 
 public sealed record CreateTripRequest(
     DateTimeOffset DepartureTime,
@@ -124,9 +148,89 @@ public sealed record PassengerTicketResponse(
     string BusName,
     string BusLevel,
     string PlateNumber,
-    int SeatNumber,
+    string SeatNumber,
     int SeatsBought,
     decimal TotalAmount,
     DateTimeOffset IssuedAt,
     DateTimeOffset DepartureTime,
     string TicketStatus);
+
+public sealed record RouteOptionResponse(
+    long RouteId,
+    string RouteName,
+    string Origin,
+    string Destination);
+
+public sealed record StationDriverOptionResponse(
+    string DriverId,
+    string UserId,
+    string FullName,
+    string PhoneNumber,
+    string BusName,
+    string PlateNumber,
+    long CurrentRouteId,
+    string CurrentRouteName,
+    bool HasActiveTrip,
+    bool InLineup,
+    int? LineupPosition);
+
+public sealed record RouteLineupGroupResponse(
+    long RouteId,
+    string RouteName,
+    string Origin,
+    string Destination,
+    bool HasActiveTrip,
+    string? ActiveDriverName,
+    IReadOnlyList<LineupEntryResponse> Queue);
+
+public sealed record LineupManagerDashboardResponse(
+    ProfileResponse Profile,
+    IReadOnlyList<RouteOptionResponse> Routes,
+    IReadOnlyList<StationDriverOptionResponse> Drivers,
+    IReadOnlyList<RouteLineupGroupResponse> RouteLineups);
+
+public sealed record CheckInDriverRequest(
+    string? DriverId,
+    long RouteId);
+
+public sealed record NotificationResponse(
+    long NotificationId,
+    string Title,
+    string Message,
+    string NotificationType,
+    bool IsRead,
+    DateTimeOffset CreatedAt);
+
+public sealed record NotificationBoardResponse(
+    int UnreadCount,
+    IReadOnlyList<NotificationResponse> Notifications);
+
+public sealed record FeedbackRecipientDriverResponse(
+    string UserId,
+    string DriverName,
+    string PlateNumber,
+    string RouteName);
+
+public sealed record FeedbackItemResponse(
+    long FeedbackId,
+    string SenderName,
+    string SenderRole,
+    string RecipientName,
+    string RecipientRole,
+    int Rating,
+    string? Subject,
+    string Comment,
+    DateTimeOffset CreatedAt);
+
+public sealed record SendFeedbackRequest(
+    string? RecipientType,
+    string? RecipientUserId,
+    int Rating,
+    string? Subject,
+    string? Comment,
+    long? TripId);
+
+public sealed record FeedbackBoardResponse(
+    IReadOnlyList<FeedbackRecipientDriverResponse> AvailableDrivers,
+    IReadOnlyList<FeedbackItemResponse> ReceivedFeedbacks,
+    IReadOnlyList<FeedbackItemResponse> SentFeedbacks);

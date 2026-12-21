@@ -3,11 +3,16 @@ package com.busbooking.mobile.data
 import com.busbooking.mobile.model.BatchReservationResponse
 import com.busbooking.mobile.model.BatchSimulatePaymentRequest
 import com.busbooking.mobile.model.ChangePasswordRequest
+import com.busbooking.mobile.model.CheckInDriverRequest
 import com.busbooking.mobile.model.CreateTripRequest
 import com.busbooking.mobile.model.DriverDashboard
 import com.busbooking.mobile.model.DriverTrip
+import com.busbooking.mobile.model.FeedbackBoardResponse
+import com.busbooking.mobile.model.FeedbackItemResponse
+import com.busbooking.mobile.model.LineupManagerDashboardResponse
 import com.busbooking.mobile.model.LoginRequest
 import com.busbooking.mobile.model.LoginResponse
+import com.busbooking.mobile.model.NotificationBoardResponse
 import com.busbooking.mobile.model.PassengerSignUpRequest
 import com.busbooking.mobile.model.PassengerTicketResponse
 import com.busbooking.mobile.model.PassengerTrip
@@ -16,6 +21,8 @@ import com.busbooking.mobile.model.ProfileUpdateRequest
 import com.busbooking.mobile.model.ReservationResponse
 import com.busbooking.mobile.model.ReserveSeatRequest
 import com.busbooking.mobile.model.ReserveSeatsBatchRequest
+import com.busbooking.mobile.model.RouteOptionResponse
+import com.busbooking.mobile.model.SendFeedbackRequest
 import com.busbooking.mobile.model.SignUpResponse
 import com.busbooking.mobile.model.SimulatePaymentRequest
 import com.busbooking.mobile.model.TicketVerificationResponse
@@ -42,6 +49,11 @@ interface ApiService {
 
     @POST("api/auth/login")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
+
+    @GET("api/routes")
+    suspend fun getRoutes(
+        @Header("Authorization") authorization: String
+    ): Response<List<RouteOptionResponse>>
 
     @GET("api/driver/dashboard")
     suspend fun getDriverDashboard(
@@ -72,6 +84,61 @@ interface ApiService {
         @Path("tripId") tripId: String,
         @Body request: UpdateTripStatusRequest
     ): Response<DriverTrip>
+
+    @GET("api/lineup/dashboard")
+    suspend fun getLineupManagerDashboard(
+        @Header("Authorization") authorization: String
+    ): Response<LineupManagerDashboardResponse>
+
+    @POST("api/lineup/checkin")
+    suspend fun checkInDriverToLineup(
+        @Header("Authorization") authorization: String,
+        @Body request: CheckInDriverRequest
+    ): Response<LineupManagerDashboardResponse>
+
+    @DELETE("api/lineup/{lineupId}")
+    suspend fun removeDriverFromLineup(
+        @Header("Authorization") authorization: String,
+        @Path("lineupId") lineupId: Long
+    ): Response<LineupManagerDashboardResponse>
+
+    @GET("api/notifications")
+    suspend fun getNotifications(
+        @Header("Authorization") authorization: String
+    ): Response<NotificationBoardResponse>
+
+    @PUT("api/notifications/{notificationId}/read")
+    suspend fun markNotificationRead(
+        @Header("Authorization") authorization: String,
+        @Path("notificationId") notificationId: Long
+    ): Response<Unit>
+
+    @PUT("api/notifications/read-all")
+    suspend fun markAllNotificationsRead(
+        @Header("Authorization") authorization: String
+    ): Response<Unit>
+
+    @DELETE("api/notifications/{notificationId}")
+    suspend fun deleteNotification(
+        @Header("Authorization") authorization: String,
+        @Path("notificationId") notificationId: Long
+    ): Response<Unit>
+
+    @DELETE("api/notifications")
+    suspend fun deleteAllNotifications(
+        @Header("Authorization") authorization: String
+    ): Response<Unit>
+
+    @GET("api/feedback")
+    suspend fun getFeedbackBoard(
+        @Header("Authorization") authorization: String
+    ): Response<FeedbackBoardResponse>
+
+    @POST("api/feedback")
+    suspend fun sendFeedback(
+        @Header("Authorization") authorization: String,
+        @Body request: SendFeedbackRequest
+    ): Response<FeedbackItemResponse>
 
     @GET("api/passenger/trips")
     suspend fun getPassengerTrips(
@@ -138,6 +205,7 @@ interface ApiService {
 
         fun create(): ApiService {
             val okHttpClient = OkHttpClient.Builder()
+                .addInterceptor(com.busbooking.mobile.network.AuthInterceptor())
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)

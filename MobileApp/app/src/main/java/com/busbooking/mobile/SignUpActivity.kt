@@ -17,7 +17,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 
-class SignUpActivity : AppCompatActivity() {
+class SignUpActivity : com.busbooking.mobile.ui.base.BaseNetworkActivity() {
 
     private val viewModel: SignUpViewModel by viewModels()
 

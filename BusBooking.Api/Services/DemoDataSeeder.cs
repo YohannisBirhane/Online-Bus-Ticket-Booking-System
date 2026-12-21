@@ -28,8 +28,7 @@ public sealed class DemoDataSeeder(
         ("Driver Chala Gemechu", "driver3@example.test", "+251911000003", "Driver"),
         ("Passenger Almaz Yohannes", "passenger1@example.test", "+251911000101", "Passenger"),
         ("Passenger Dawit Alemu", "passenger2@example.test", "+251911000102", "Passenger"),
-        ("Passenger Tigist Haile", "passenger3@example.test", "+251911000103", "Passenger"),
-        ("System Administrator", "admin@example.test", "+251911000999", "Administrator")
+        ("Passenger Tigist Haile", "passenger3@example.test", "+251911000103", "Passenger")
     ];
 
     public async Task SeedAsync(string password, CancellationToken cancellationToken)
@@ -44,31 +43,69 @@ public sealed class DemoDataSeeder(
         {
             var roleIds = await GetRoleIdsAsync(connection, transaction, cancellationToken);
             var busLevelIds = await EnsureBusLevelsAsync(connection, transaction, cancellationToken);
-            var userIds = await EnsureUsersAsync(connection, transaction, roleIds, password, cancellationToken);
-            var driverIds = await EnsureDriversAsync(connection, transaction, userIds, cancellationToken);
-            var routeIds = await EnsureRoutesAsync(connection, transaction, cancellationToken);
-            var busIds = await EnsureBusesAsync(connection, transaction, busLevelIds, driverIds, cancellationToken);
 
-            for (var index = 0; index < 3; index++)
+            // Always ensure a Default Admin account and a Lineup Manager account exist.
+            var adminRoleId = roleIds.TryGetValue("Admin", out var aId)
+                ? aId
+                : roleIds["Administrator"];
+            await EnsureRoleUserExistsAsync(
+                connection,
+                transaction,
+                ["Admin", "Administrator"],
+                adminRoleId,
+                "System Administrator",
+                "admin@demo.invalid",
+                "+251911000999",
+                password,
+                cancellationToken);
+
+            await EnsureRoleUserExistsAsync(
+                connection,
+                transaction,
+                ["LineupManager"],
+                roleIds["LineupManager"],
+                "Station Lineup Manager",
+                "lineup@demo.invalid",
+                "+251911000888",
+                password,
+                cancellationToken);
+
+            var existingRoutesCount = await CountRowsAsync(connection, transaction, "dbo.Routes", cancellationToken);
+            var existingDriversCount = await CountRowsAsync(connection, transaction, "dbo.Drivers", cancellationToken);
+
+            if (existingRoutesCount == 0 && existingDriversCount == 0)
             {
-                var driverEmail = $"driver{index + 1}@example.test";
-                var driverId = driverIds[driverEmail];
-                var busId = busIds[index];
-                var routeId = routeIds[index];
-                var price = Routes[index].BasePrice;
+                var userIds = await EnsureUsersAsync(connection, transaction, roleIds, password, cancellationToken);
+                var driverIds = await EnsureDriversAsync(connection, transaction, userIds, cancellationToken);
+                var routeIds = await EnsureRoutesAsync(connection, transaction, cancellationToken);
+                var busIds = await EnsureBusesAsync(connection, transaction, busLevelIds, driverIds, cancellationToken);
 
-                await EnsureDriverAssignmentAsync(
-                    connection,
-                    transaction,
-                    driverId,
-                    busId,
-                    routeId,
-                    price,
-                    cancellationToken);
+                for (var index = 0; index < 3; index++)
+                {
+                    var driverEmail = $"driver{index + 1}@example.test";
+                    var driverId = driverIds[driverEmail];
+                    var busId = busIds[index];
+                    var routeId = routeIds[index];
+                    var price = Routes[index].BasePrice;
+
+                    await EnsureDriverAssignmentAsync(
+                        connection,
+                        transaction,
+                        driverId,
+                        busId,
+                        routeId,
+                        price,
+                        cancellationToken);
+                }
+
+                logger.LogInformation("Database seeded with initial passengers, drivers, buses, routes, admin, and lineup manager.");
+            }
+            else
+            {
+                logger.LogInformation("Verified existing database data and ensured Admin & LineupManager accounts.");
             }
 
             await transaction.CommitAsync(cancellationToken);
-            logger.LogInformation("Database seeded with 3 passengers, 3 drivers, 3 buses, 3 Debre Berhan routes, and assignments.");
         }
         catch
         {
@@ -77,12 +114,73 @@ public sealed class DemoDataSeeder(
         }
     }
 
+    private static async Task<int> CountRowsAsync(
+        SqlConnection connection,
+        SqlTransaction transaction,
+        string tableName,
+        CancellationToken cancellationToken)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = $"SELECT COUNT(*) FROM {tableName};";
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(cancellationToken));
+    }
+
+    private static async Task EnsureRoleUserExistsAsync(
+        SqlConnection connection,
+        SqlTransaction transaction,
+        string[] roleNames,
+        short targetRoleId,
+        string fullName,
+        string email,
+        string phone,
+        string password,
+        CancellationToken cancellationToken)
+    {
+        await using var checkCmd = connection.CreateCommand();
+        checkCmd.Transaction = transaction;
+        var inList = string.Join(",", roleNames.Select((_, i) => $"@r{i}"));
+        checkCmd.CommandText = $"""
+            SELECT COUNT(*) FROM dbo.Users u
+            INNER JOIN dbo.Roles r ON r.role_id = u.role_id
+            WHERE r.role_name IN ({inList}) AND u.account_status = 'Active';
+            """;
+        for (var i = 0; i < roleNames.Length; i++)
+        {
+            checkCmd.Parameters.Add($"@r{i}", SqlDbType.VarChar, 30).Value = roleNames[i];
+        }
+
+        if (Convert.ToInt32(await checkCmd.ExecuteScalarAsync(cancellationToken)) > 0)
+        {
+            return;
+        }
+
+        await using var insertCmd = connection.CreateCommand();
+        insertCmd.Transaction = transaction;
+        insertCmd.CommandText = """
+            IF NOT EXISTS (SELECT 1 FROM dbo.Users WHERE email = @email)
+                INSERT INTO dbo.Users
+                    (user_id, role_id, full_name, email, password_hash, phone_number,
+                     profile_image, account_status, created_at)
+                VALUES
+                    (@userId, @roleId, @fullName, @email, @passwordHash, @phone,
+                     NULL, 'Active', SYSUTCDATETIME());
+            """;
+        insertCmd.Parameters.Add("@userId", SqlDbType.UniqueIdentifier).Value = Guid.NewGuid();
+        insertCmd.Parameters.Add("@roleId", SqlDbType.SmallInt).Value = targetRoleId;
+        insertCmd.Parameters.Add("@fullName", SqlDbType.NVarChar, 100).Value = fullName;
+        insertCmd.Parameters.Add("@email", SqlDbType.VarChar, 254).Value = email;
+        insertCmd.Parameters.Add("@passwordHash", SqlDbType.NVarChar, 255).Value = PasswordHasher.Hash(password);
+        insertCmd.Parameters.Add("@phone", SqlDbType.VarChar, 20).Value = phone;
+        await insertCmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     private static async Task<Dictionary<string, short>> GetRoleIdsAsync(
         SqlConnection connection,
         SqlTransaction transaction,
         CancellationToken cancellationToken)
     {
-        string[] requiredRoles = ["Administrator", "Passenger", "Driver"];
+        string[] requiredRoles = ["Passenger", "Driver", "LineupManager"];
         foreach (var roleName in requiredRoles)
         {
             await using var insertCmd = connection.CreateCommand();
@@ -93,6 +191,16 @@ public sealed class DemoDataSeeder(
                 """;
             insertCmd.Parameters.Add("@roleName", SqlDbType.VarChar, 30).Value = roleName;
             await insertCmd.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var adminCmd = connection.CreateCommand())
+        {
+            adminCmd.Transaction = transaction;
+            adminCmd.CommandText = """
+                IF NOT EXISTS (SELECT 1 FROM dbo.Roles WHERE role_name IN ('Admin', 'Administrator'))
+                    INSERT INTO dbo.Roles (role_name, description) VALUES ('Admin', N'System Administrator');
+                """;
+            await adminCmd.ExecuteNonQueryAsync(cancellationToken);
         }
 
         var roles = new Dictionary<string, short>(StringComparer.OrdinalIgnoreCase);

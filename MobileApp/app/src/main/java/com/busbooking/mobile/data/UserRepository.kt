@@ -1,9 +1,10 @@
 package com.busbooking.mobile.data
 
-import com.busbooking.mobile.model.SignUpResponse
-import com.busbooking.mobile.model.PassengerSignUpRequest
 import com.busbooking.mobile.model.LoginRequest
 import com.busbooking.mobile.model.LoginResponse
+import com.busbooking.mobile.model.PassengerSignUpRequest
+import com.busbooking.mobile.model.SignUpResponse
+import com.busbooking.mobile.security.SecurityUtils
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import java.io.IOException
@@ -33,14 +34,18 @@ class UserRepository(private val apiService: ApiService = ApiService.create()) {
     }
 
     suspend fun login(email: String, password: String): Result<LoginResponse> {
+        val cleanEmail = SecurityUtils.sanitizeInput(email)
+        val cleanPassword = SecurityUtils.sanitizeInput(password)
+
         return withContext(Dispatchers.IO) {
             try {
-                val response = apiService.login(LoginRequest(email, password))
+                val response = apiService.login(LoginRequest(cleanEmail, cleanPassword))
                 val body = response.body()
                 if (response.isSuccessful && body != null && body.success) {
                     Result.success(body)
                 } else {
-                    Result.failure(apiFailure(response, body?.message, "Login failed"))
+                    // Anti-enumeration security: return generic login error message
+                    Result.failure(IllegalStateException(SecurityUtils.GENERIC_LOGIN_ERROR))
                 }
             } catch (e: IOException) {
                 Result.failure(connectionFailure(e))

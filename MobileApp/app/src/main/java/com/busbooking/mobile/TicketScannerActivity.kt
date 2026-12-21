@@ -219,7 +219,7 @@ class TicketScannerActivity : AppCompatActivity() {
                     message = getString(R.string.msg_already_boarded),
                     ticketNumber = match.ticketNumber,
                     passengerName = match.fullName,
-                    seatNumber = match.seatNumber,
+                    seatNumber = match.seatNumber.toIntOrNull(),
                     tripId = tripId,
                     alreadyBoarded = true
                 )
@@ -230,7 +230,7 @@ class TicketScannerActivity : AppCompatActivity() {
                     message = getString(R.string.msg_valid_ticket),
                     ticketNumber = match.ticketNumber,
                     passengerName = match.fullName,
-                    seatNumber = match.seatNumber,
+                    seatNumber = match.seatNumber.toIntOrNull(),
                     tripId = tripId,
                     alreadyBoarded = false
                 )
