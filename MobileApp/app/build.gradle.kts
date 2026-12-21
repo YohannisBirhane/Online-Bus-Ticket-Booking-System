@@ -3,6 +3,10 @@ plugins {
 }
 
 android {
+    buildFeatures {
+        viewBinding = true
+    }
+
     namespace = "com.busbooking.mobile"
     compileSdk {
         version = release(36)
@@ -10,7 +14,7 @@ android {
 
     defaultConfig {
         applicationId = "com.busbooking.mobile"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
