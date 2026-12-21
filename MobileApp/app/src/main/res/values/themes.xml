@@ -1,12 +1,15 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Base.Theme.BusBookingMobile" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Base.Theme.BusBookingMobile" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/brand_teal</item>
-        <item name="colorSecondary">@color/brand_coral</item>
+        <item name="colorSecondary">@color/brand_navy</item>
         <item name="colorSurface">@color/card_surface</item>
+        <item name="android:colorBackground">@color/screen_background</item>
         <item name="android:colorAccent">@color/brand_teal</item>
         <item name="android:statusBarColor">@color/screen_background</item>
-        <item name="android:navigationBarColor">@color/screen_background</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/card_surface</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/ink_muted</item>
     </style>
 
     <style name="Theme.BusBookingMobile" parent="Base.Theme.BusBookingMobile" />

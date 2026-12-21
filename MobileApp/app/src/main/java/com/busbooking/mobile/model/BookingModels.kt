@@ -17,12 +17,21 @@ data class ProfileUpdateRequest(
     @SerializedName("fullName")
     val fullName: String,
     @SerializedName("phoneNumber")
-    val phoneNumber: String
+    val phoneNumber: String,
+    @SerializedName("email")
+    val email: String
+)
+
+data class ChangePasswordRequest(
+    @SerializedName("oldPassword")
+    val oldPassword: String,
+    @SerializedName("newPassword")
+    val newPassword: String
 )
 
 data class DriverAssignment(
     @SerializedName("busId")
-    val busId: Int,
+    val busId: Long,
     @SerializedName("busName")
     val busName: String,
     @SerializedName("busModel")
@@ -31,19 +40,25 @@ data class DriverAssignment(
     val busLevel: String,
     @SerializedName("seatCapacity")
     val seatCapacity: Int,
+    @SerializedName("plateNumber")
+    val plateNumber: String,
     @SerializedName("routeId")
-    val routeId: Int,
+    val routeId: Long,
     @SerializedName("origin")
     val origin: String,
     @SerializedName("destination")
     val destination: String,
-    @SerializedName("basePrice")
-    val basePrice: Double
+    @SerializedName("pricePerSeat")
+    val pricePerSeat: Double,
+    @SerializedName("driverName")
+    val driverName: String,
+    @SerializedName("driverPhone")
+    val driverPhone: String
 )
 
 data class PassengerManifestEntry(
-    @SerializedName("fullName")
-    val fullName: String,
+    @SerializedName(value = "passengerName", alternate = ["fullName"])
+    val passengerName: String,
     @SerializedName("phoneNumber")
     val phoneNumber: String,
     @SerializedName("seatNumber")
@@ -51,8 +66,12 @@ data class PassengerManifestEntry(
     @SerializedName("ticketNumber")
     val ticketNumber: String,
     @SerializedName("isBoarded")
-    val isBoarded: Boolean = false
-)
+    val isBoarded: Boolean = false,
+    @SerializedName("totalTicketsForPassenger")
+    val totalTicketsForPassenger: Int = 1
+) {
+    val fullName: String get() = passengerName
+}
 
 data class DriverTrip(
     @SerializedName("tripId")
@@ -69,6 +88,8 @@ data class DriverTrip(
     val seatCapacity: Int,
     @SerializedName("departureTime")
     val departureTime: String,
+    @SerializedName("expectedArrival")
+    val expectedArrival: String,
     @SerializedName("fare")
     val fare: Double,
     @SerializedName("status")
@@ -93,8 +114,8 @@ data class DriverDashboard(
 data class CreateTripRequest(
     @SerializedName("departureTime")
     val departureTime: String,
-    @SerializedName("fare")
-    val fare: Double
+    @SerializedName("expectedArrival")
+    val expectedArrival: String
 )
 
 data class PassengerTrip(
@@ -112,6 +133,8 @@ data class PassengerTrip(
     val seatCapacity: Int,
     @SerializedName("departureTime")
     val departureTime: String,
+    @SerializedName("expectedArrival")
+    val expectedArrival: String,
     @SerializedName("fare")
     val fare: Double,
     @SerializedName("seatsAvailable")
@@ -133,6 +156,11 @@ data class ReserveSeatRequest(
     val seatNumber: Int
 )
 
+data class ReserveSeatsBatchRequest(
+    @SerializedName("seatNumbers")
+    val seatNumbers: List<Int>
+)
+
 data class ReservationResponse(
     @SerializedName("reservationId")
     val reservationId: String,
@@ -140,12 +168,31 @@ data class ReservationResponse(
     val tripId: String,
     @SerializedName("seatNumber")
     val seatNumber: Int,
+    @SerializedName("totalAmount")
+    val totalAmount: Double,
     @SerializedName("status")
     val status: String,
     @SerializedName("reservedUntil")
     val reservedUntil: String?,
     @SerializedName("ticketNumber")
-    val ticketNumber: String?
+    val ticketNumber: String?,
+    @SerializedName("plateNumber")
+    val plateNumber: String?
+)
+
+data class BatchReservationResponse(
+    @SerializedName("tripId")
+    val tripId: String,
+    @SerializedName("reservations")
+    val reservations: List<ReservationResponse>,
+    @SerializedName("totalAmount")
+    val totalAmount: Double,
+    @SerializedName("status")
+    val status: String,
+    @SerializedName("reservedUntil")
+    val reservedUntil: String?,
+    @SerializedName("plateNumber")
+    val plateNumber: String?
 )
 
 data class SimulatePaymentRequest(
@@ -184,4 +231,42 @@ data class UpdateTripStatusRequest(
     val status: String,
     @SerializedName("delayReason")
     val delayReason: String? = null
+)
+
+data class BatchSimulatePaymentRequest(
+    @SerializedName("reservationIds")
+    val reservationIds: List<String>,
+    @SerializedName("succeeded")
+    val succeeded: Boolean
+)
+
+data class PassengerTicketResponse(
+    @SerializedName("ticketId")
+    val ticketId: String,
+    @SerializedName("ticketNumber")
+    val ticketNumber: String,
+    @SerializedName("tripId")
+    val tripId: String,
+    @SerializedName("origin")
+    val origin: String,
+    @SerializedName("destination")
+    val destination: String,
+    @SerializedName("busName")
+    val busName: String,
+    @SerializedName("busLevel")
+    val busLevel: String,
+    @SerializedName("plateNumber")
+    val plateNumber: String,
+    @SerializedName("seatNumber")
+    val seatNumber: Int,
+    @SerializedName("seatsBought")
+    val seatsBought: Int,
+    @SerializedName("totalAmount")
+    val totalAmount: Double,
+    @SerializedName("issuedAt")
+    val issuedAt: String,
+    @SerializedName("departureTime")
+    val departureTime: String,
+    @SerializedName("ticketStatus")
+    val ticketStatus: String
 )

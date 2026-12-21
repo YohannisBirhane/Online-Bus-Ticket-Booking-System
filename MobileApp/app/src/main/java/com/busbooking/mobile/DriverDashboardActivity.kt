@@ -21,15 +21,15 @@ import com.busbooking.mobile.data.BookingRepository
 import com.busbooking.mobile.model.CreateTripRequest
 import com.busbooking.mobile.model.DriverDashboard
 import com.busbooking.mobile.model.DriverTrip
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import java.text.SimpleDateFormat
 import java.text.ParsePosition
+import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -37,10 +37,15 @@ class DriverDashboardActivity : AppCompatActivity() {
     private val repository = BookingRepository()
     private val session get() = AuthSessionStore.session
 
+    private var startCalendar: Calendar? = null
+    private var endCalendar: Calendar? = null
+    private var currentDashboard: DriverDashboard? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_driver_dashboard)
+
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.driverRoot)) { view, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
@@ -52,14 +57,40 @@ class DriverDashboardActivity : AppCompatActivity() {
             return
         }
 
+        setupBottomNavigation()
         findViewById<MaterialButton>(R.id.btnDriverLogout).setOnClickListener { signOut() }
-        findViewById<MaterialButton>(R.id.btnCreateTrip).setOnClickListener { chooseDepartureTime() }
+        findViewById<MaterialButton>(R.id.btnPickStartTime).setOnClickListener { pickTime(isStart = true) }
+        findViewById<MaterialButton>(R.id.btnPickEndTime).setOnClickListener { pickTime(isStart = false) }
+        findViewById<MaterialButton>(R.id.btnSubmitTrip).setOnClickListener { submitTrip() }
         findViewById<MaterialButton>(R.id.btnSaveDriverProfile).setOnClickListener { saveProfile() }
-        findViewById<TextView>(R.id.tvDriverGreeting).text = getString(
-            R.string.greeting_format,
-            session?.fullName.orEmpty()
-        )
+        findViewById<MaterialButton>(R.id.btnChangeDriverPassword).setOnClickListener { changePassword() }
+
         loadDashboard()
+    }
+
+    private fun setupBottomNavigation() {
+        val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNavDriver)
+        val tripTab = findViewById<View>(R.id.scrollDriverTripTab)
+        val profileTab = findViewById<View>(R.id.scrollDriverProfileTab)
+        val headerTitle = findViewById<TextView>(R.id.tvDriverHeaderTitle)
+
+        bottomNav.setOnItemSelectedListener { item ->
+            when (item.itemId) {
+                R.id.nav_driver_trips -> {
+                    tripTab.visibility = View.VISIBLE
+                    profileTab.visibility = View.GONE
+                    headerTitle.text = "Driver Workspace"
+                    true
+                }
+                R.id.nav_driver_profile -> {
+                    tripTab.visibility = View.GONE
+                    profileTab.visibility = View.VISIBLE
+                    headerTitle.text = "Profile & Settings"
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     private fun loadDashboard() {
@@ -75,23 +106,46 @@ class DriverDashboardActivity : AppCompatActivity() {
     }
 
     private fun renderDashboard(dashboard: DriverDashboard) {
+        currentDashboard = dashboard
         val assignment = dashboard.assignment
-        findViewById<TextView>(R.id.tvDriverAssignment).text = getString(
-            R.string.driver_assignment_format,
-            assignment.busName,
-            assignment.busModel,
-            assignment.busLevel,
-            assignment.seatCapacity,
-            assignment.origin,
-            assignment.destination,
-            formatFare(assignment.basePrice)
-        )
-        findViewById<TextInputEditText>(R.id.etTripFare)
-            .setText(formatFare(assignment.basePrice))
+
+        findViewById<TextView>(R.id.tvDriverGreeting).text = "Hello, ${dashboard.profile.fullName}"
+        findViewById<TextView>(R.id.tvDriverNamePhoneFixed).text =
+            "Driver: ${assignment.driverName}\nPhone: ${assignment.driverPhone}"
+        findViewById<TextView>(R.id.tvDriverBusFixed).text =
+            "Bus: ${assignment.busName} (${assignment.busModel})\nPlate: ${assignment.plateNumber} · Level: ${assignment.busLevel} · Capacity: ${assignment.seatCapacity} seats"
+        findViewById<TextView>(R.id.tvDriverRouteFixed).text =
+            "Assigned Route: ${assignment.origin} to ${assignment.destination}"
+        findViewById<TextView>(R.id.tvDriverPriceFixed).text =
+            "Fixed Fare per Seat: ETB ${formatFare(assignment.pricePerSeat)}"
+
+        // Profile Form Setup
         findViewById<TextInputEditText>(R.id.etDriverName).setText(dashboard.profile.fullName)
         findViewById<TextInputEditText>(R.id.etDriverEmail).setText(dashboard.profile.email)
         findViewById<TextInputEditText>(R.id.etDriverPhone).setText(dashboard.profile.phoneNumber)
 
+        // Enforce 1 Active Trip Limit
+        val hasActiveTrip = dashboard.trips.any { it.status == "Scheduled" }
+        val btnSubmit = findViewById<MaterialButton>(R.id.btnSubmitTrip)
+        val btnStart = findViewById<MaterialButton>(R.id.btnPickStartTime)
+        val btnEnd = findViewById<MaterialButton>(R.id.btnPickEndTime)
+        val tvNotice = findViewById<TextView>(R.id.tvOneTripLimitNotice)
+
+        if (hasActiveTrip) {
+            btnSubmit.isEnabled = false
+            btnStart.isEnabled = false
+            btnEnd.isEnabled = false
+            tvNotice.text = "You already have an active scheduled trip (Limit: 1 active trip). Delete or complete it to schedule another."
+            tvNotice.setTextColor(getColor(R.color.ink_muted))
+        } else {
+            btnSubmit.isEnabled = true
+            btnStart.isEnabled = true
+            btnEnd.isEnabled = true
+            tvNotice.text = "Select Departure & Arrival Times"
+            tvNotice.setTextColor(getColor(R.color.ink))
+        }
+
+        // Render Trip List
         val tripList = findViewById<LinearLayout>(R.id.driverTripList)
         tripList.removeAllViews()
         findViewById<TextView>(R.id.tvDriverEmptyTrips).visibility =
@@ -101,7 +155,7 @@ class DriverDashboardActivity : AppCompatActivity() {
 
     private fun createTripCard(trip: DriverTrip): View {
         val card = MaterialCardView(this).apply {
-            radius = dp(18).toFloat()
+            radius = dp(16).toFloat()
             cardElevation = dp(1).toFloat()
             strokeWidth = dp(1)
             setStrokeColor(getColor(R.color.card_border))
@@ -115,31 +169,31 @@ class DriverDashboardActivity : AppCompatActivity() {
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(16))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
         }
-        content.addView(label("${trip.origin} to ${trip.destination}", 18, true))
-        content.addView(label("${trip.busName} · ${trip.busLevel} · Status: ${trip.status}", 14, true))
+        content.addView(label("${trip.origin} to ${trip.destination}", 17, true))
+        content.addView(label("${trip.busName} · Level: ${trip.busLevel} · Status: ${trip.status}", 14, true))
         if (!trip.delayReason.isNullOrBlank()) {
             content.addView(label(getString(R.string.delay_reason_format, trip.delayReason), 13))
         }
+        content.addView(label("Departure: ${formatDeparture(trip.departureTime)}", 13))
+        content.addView(label("Arrival: ${formatDeparture(trip.expectedArrival)}", 13))
+        content.addView(label("Fare per seat: ETB ${formatFare(trip.fare)}", 14, true))
         content.addView(label(
-            "${formatDeparture(trip.departureTime)} · ETB ${formatFare(trip.fare)}",
-            14
-        ))
-        content.addView(label(
-            "${trip.seatsAvailable} of ${trip.seatCapacity} seats available",
+            "Available Seats: ${trip.seatsAvailable} of ${trip.seatCapacity}",
             15,
             true
         ))
-        content.addView(label("Paid passengers (${trip.passengers.size})", 14, true))
+
+        content.addView(label("Passenger Ticket Manifest (${trip.passengers.size})", 14, true))
         if (trip.passengers.isEmpty()) {
-            content.addView(label(getString(R.string.no_paid_passengers), 13))
+            content.addView(label("No tickets sold yet.", 13))
         } else {
             trip.passengers.forEach { passenger ->
                 content.addView(label(
-                    "Seat ${passenger.seatNumber}: ${passenger.fullName}\n" +
-                        "${passenger.phoneNumber} · Ticket ${passenger.ticketNumber}",
-                    14
+                    "• Seat ${passenger.seatNumber}: ${passenger.passengerName} (${passenger.phoneNumber})\n" +
+                        "  Ticket: ${passenger.ticketNumber} · Total Bought: ${passenger.totalTicketsForPassenger}",
+                    13
                 ))
             }
         }
@@ -212,10 +266,22 @@ class DriverDashboardActivity : AppCompatActivity() {
             layoutParams = params
         }
 
+        val allSoldOut = (trip.seatsAvailable == 0)
         val deleteButton = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = getString(R.string.delete_trip)
+            text = if (allSoldOut) getString(R.string.delete_trip) else "Delete Trip (Locked)"
             isAllCaps = false
-            setOnClickListener { confirmDeleteTrip(trip) }
+            isEnabled = true
+            setOnClickListener {
+                if (trip.seatsAvailable > 0) {
+                    AlertDialog.Builder(this@DriverDashboardActivity)
+                        .setTitle("Cannot Delete Trip")
+                        .setMessage("You can only delete this trip after ALL seats are sold. Currently, ${trip.seatsAvailable} seats remain available.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                } else {
+                    confirmDeleteTrip(trip)
+                }
+            }
             val params = LinearLayout.LayoutParams(
                 0,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -328,16 +394,16 @@ class DriverDashboardActivity : AppCompatActivity() {
         startActivity(intent)
     }
 
-    private fun chooseDepartureTime() {
+    private fun pickTime(isStart: Boolean) {
         val initial = Calendar.getInstance().apply {
             add(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 8)
+            set(Calendar.HOUR_OF_DAY, if (isStart) 8 else 11)
             set(Calendar.MINUTE, 0)
         }
         DatePickerDialog(
             this,
             { _, year, month, day ->
-                val departure = Calendar.getInstance().apply {
+                val selected = Calendar.getInstance().apply {
                     set(Calendar.YEAR, year)
                     set(Calendar.MONTH, month)
                     set(Calendar.DAY_OF_MONTH, day)
@@ -347,9 +413,14 @@ class DriverDashboardActivity : AppCompatActivity() {
                 TimePickerDialog(
                     this,
                     { _, hour, minute ->
-                        departure.set(Calendar.HOUR_OF_DAY, hour)
-                        departure.set(Calendar.MINUTE, minute)
-                        createTrip(departure.time)
+                        selected.set(Calendar.HOUR_OF_DAY, hour)
+                        selected.set(Calendar.MINUTE, minute)
+                        if (isStart) {
+                            startCalendar = selected
+                        } else {
+                            endCalendar = selected
+                        }
+                        updateSelectedTimesLabel()
                     },
                     initial.get(Calendar.HOUR_OF_DAY),
                     initial.get(Calendar.MINUTE),
@@ -362,30 +433,60 @@ class DriverDashboardActivity : AppCompatActivity() {
         ).show()
     }
 
-    private fun createTrip(departure: Date) {
-        val token = session?.accessToken ?: return signOut()
-        val fare = findViewById<TextInputEditText>(R.id.etTripFare).text
-            ?.toString()
-            ?.trim()
-            ?.toDoubleOrNull()
-        if (fare == null || fare < 0) {
-            Snackbar.make(findViewById(R.id.driverRoot), R.string.invalid_fare, Snackbar.LENGTH_LONG)
-                .show()
+    private fun updateSelectedTimesLabel() {
+        val formatter = SimpleDateFormat("EEE, MMM d 'at' h:mm a", Locale.getDefault())
+        val startStr = startCalendar?.time?.let { formatter.format(it) } ?: "Not Selected"
+        val endStr = endCalendar?.time?.let { formatter.format(it) } ?: "Not Selected"
+        findViewById<TextView>(R.id.tvSelectedTimes).text =
+            "Starting Time: $startStr\nEnding Time: $endStr"
+    }
+
+    private fun submitTrip() {
+        val startCal = startCalendar
+        val endCal = endCalendar
+
+        if (startCal == null || endCal == null) {
+            Snackbar.make(
+                findViewById(R.id.driverRoot),
+                "Please select both starting time and ending time.",
+                Snackbar.LENGTH_LONG
+            ).show()
             return
         }
 
+        if (startCal.timeInMillis <= System.currentTimeMillis()) {
+            Snackbar.make(
+                findViewById(R.id.driverRoot),
+                "Starting time must be in the future.",
+                Snackbar.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        if (endCal.timeInMillis <= startCal.timeInMillis) {
+            Snackbar.make(
+                findViewById(R.id.driverRoot),
+                "Ending time must be after starting time.",
+                Snackbar.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        val token = session?.accessToken ?: return signOut()
+        val isoFormatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US)
         val request = CreateTripRequest(
-            departureTime = SimpleDateFormat(
-                "yyyy-MM-dd'T'HH:mm:ssXXX",
-                Locale.US
-            ).format(departure),
-            fare = fare
+            departureTime = isoFormatter.format(startCal.time),
+            expectedArrival = isoFormatter.format(endCal.time)
         )
+
         lifecycleScope.launch {
             repository.createTrip(token, request)
                 .onSuccess {
-                    Snackbar.make(findViewById(R.id.driverRoot), R.string.trip_created, Snackbar.LENGTH_LONG)
+                    Snackbar.make(findViewById(R.id.driverRoot), "Trip scheduled successfully!", Snackbar.LENGTH_LONG)
                         .show()
+                    startCalendar = null
+                    endCalendar = null
+                    updateSelectedTimesLabel()
                     loadDashboard()
                 }
                 .onFailure(::showError)
@@ -394,10 +495,10 @@ class DriverDashboardActivity : AppCompatActivity() {
 
     private fun confirmDeleteTrip(trip: DriverTrip) {
         AlertDialog.Builder(this)
-            .setTitle(R.string.delete_trip_title)
-            .setMessage(R.string.delete_trip_confirmation)
+            .setTitle("Delete Trip")
+            .setMessage("All seats for this trip have been sold out. Are you sure you want to delete and complete this trip record?")
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.delete_trip) { _, _ -> deleteTrip(trip.tripId) }
+            .setPositiveButton("Delete Trip") { _, _ -> deleteTrip(trip.tripId) }
             .show()
     }
 
@@ -406,7 +507,7 @@ class DriverDashboardActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repository.deleteTrip(token, tripId)
                 .onSuccess {
-                    Snackbar.make(findViewById(R.id.driverRoot), R.string.trip_deleted, Snackbar.LENGTH_LONG)
+                    Snackbar.make(findViewById(R.id.driverRoot), "Trip deleted. You can now schedule another trip.", Snackbar.LENGTH_LONG)
                         .show()
                     loadDashboard()
                 }
@@ -418,11 +519,35 @@ class DriverDashboardActivity : AppCompatActivity() {
         val token = session?.accessToken ?: return signOut()
         val name = findViewById<TextInputEditText>(R.id.etDriverName).text?.toString().orEmpty()
         val phone = findViewById<TextInputEditText>(R.id.etDriverPhone).text?.toString().orEmpty()
+        val email = findViewById<TextInputEditText>(R.id.etDriverEmail).text?.toString().orEmpty()
+
         lifecycleScope.launch {
-            repository.updateProfile(token, name, phone)
+            repository.updateProfile(token, name, phone, email)
                 .onSuccess {
                     Snackbar.make(findViewById(R.id.driverRoot), R.string.profile_saved, Snackbar.LENGTH_LONG)
                         .show()
+                    loadDashboard()
+                }
+                .onFailure(::showError)
+        }
+    }
+
+    private fun changePassword() {
+        val token = session?.accessToken ?: return signOut()
+        val oldPass = findViewById<TextInputEditText>(R.id.etDriverOldPassword).text?.toString().orEmpty()
+        val newPass = findViewById<TextInputEditText>(R.id.etDriverNewPassword).text?.toString().orEmpty()
+
+        if (oldPass.isBlank() || newPass.isBlank()) {
+            Snackbar.make(findViewById(R.id.driverRoot), "Enter your current and new passwords.", Snackbar.LENGTH_LONG).show()
+            return
+        }
+
+        lifecycleScope.launch {
+            repository.changePassword(token, oldPass, newPass)
+                .onSuccess {
+                    Snackbar.make(findViewById(R.id.driverRoot), "Password changed successfully!", Snackbar.LENGTH_LONG).show()
+                    findViewById<TextInputEditText>(R.id.etDriverOldPassword).setText("")
+                    findViewById<TextInputEditText>(R.id.etDriverNewPassword).setText("")
                 }
                 .onFailure(::showError)
         }
@@ -430,7 +555,9 @@ class DriverDashboardActivity : AppCompatActivity() {
 
     private fun signOut() {
         AuthSessionStore.clear()
-        startActivity(Intent(this, MainActivity::class.java))
+        val intent = Intent(this, MainActivity::class.java)
+        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        startActivity(intent)
         finish()
     }
 
@@ -452,7 +579,7 @@ class DriverDashboardActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
-            params.topMargin = dp(6)
+            params.topMargin = dp(4)
             layoutParams = params
         }
 
