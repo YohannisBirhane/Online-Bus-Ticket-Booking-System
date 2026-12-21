@@ -25,6 +25,12 @@ public sealed partial class DesktopDataService
         var driver = await FindDriverAsync(dto.DriverEmail, null, cancellationToken);
         if (driver is null)
             return Failure<BusRecordDto>(StatusCodes.Status400BadRequest, "Select an active driver account.");
+        if (await context.Buses.AnyAsync(bus => bus.DriverId == driver.DriverId, cancellationToken))
+            return Failure<BusRecordDto>(StatusCodes.Status409Conflict, "This driver is already assigned to another bus. Register or select an unassigned active driver.");
+        var licenseNumber = EmptyToNull(dto.RegistrationInfo);
+        if (licenseNumber is not null &&
+            await context.Buses.AnyAsync(bus => bus.LicenseNumber == licenseNumber, cancellationToken))
+            return Failure<BusRecordDto>(StatusCodes.Status409Conflict, "That registration / license number is already assigned to another bus.");
 
         var bus = new Bus
         {
@@ -39,7 +45,7 @@ public sealed partial class DesktopDataService
             BusType = EmptyToNull(dto.BusType),
             Status = busStatus,
             SeatCapacity = dto.Capacity,
-            LicenseNumber = EmptyToNull(dto.RegistrationInfo),
+            LicenseNumber = licenseNumber,
             CreatedAt = DateTime.UtcNow
         };
         context.Buses.Add(bus);
@@ -62,6 +68,12 @@ public sealed partial class DesktopDataService
         if (level is null) return Failure<BusRecordDto>(StatusCodes.Status400BadRequest, "Select a configured bus level.");
         var driver = await FindDriverAsync(dto.DriverEmail, null, cancellationToken);
         if (driver is null) return Failure<BusRecordDto>(StatusCodes.Status400BadRequest, "Select an active driver account.");
+        if (await context.Buses.AnyAsync(item => item.BusId != bus.BusId && item.DriverId == driver.DriverId, cancellationToken))
+            return Failure<BusRecordDto>(StatusCodes.Status409Conflict, "This driver is already assigned to another bus. Select an unassigned active driver.");
+        var licenseNumber = EmptyToNull(dto.RegistrationInfo);
+        if (licenseNumber is not null &&
+            await context.Buses.AnyAsync(item => item.BusId != bus.BusId && item.LicenseNumber == licenseNumber, cancellationToken))
+            return Failure<BusRecordDto>(StatusCodes.Status409Conflict, "That registration / license number is already assigned to another bus.");
         if (bus.DriverId != driver.DriverId &&
             await context.Trips.AnyAsync(trip => trip.BusId == bus.BusId, cancellationToken))
             return Failure<BusRecordDto>(StatusCodes.Status409Conflict, "A bus used by a trip cannot be reassigned to another driver.");
@@ -75,7 +87,7 @@ public sealed partial class DesktopDataService
         bus.BusType = EmptyToNull(dto.BusType);
         bus.Status = busStatus;
         bus.SeatCapacity = dto.Capacity;
-        bus.LicenseNumber = EmptyToNull(dto.RegistrationInfo);
+        bus.LicenseNumber = licenseNumber;
         await context.SaveChangesAsync(cancellationToken);
         await context.Entry(bus).Reference(item => item.BusLevel).LoadAsync(cancellationToken);
         await context.Entry(bus).Reference(item => item.Driver).Query().Include(item => item!.User).LoadAsync(cancellationToken);
