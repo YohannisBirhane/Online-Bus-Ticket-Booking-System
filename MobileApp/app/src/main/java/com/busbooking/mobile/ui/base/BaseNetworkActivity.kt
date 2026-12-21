@@ -2,9 +2,10 @@ package com.busbooking.mobile.ui.base
 
 import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
@@ -28,12 +29,18 @@ abstract class BaseNetworkActivity : AppCompatActivity() {
 
     private fun setupNetworkBanner() {
         val rootView = findViewById<ViewGroup>(android.R.id.content) ?: return
-        val contentChild = rootView.getChildAt(0) as? ViewGroup ?: return
 
-        bannerView = layoutInflater.inflate(R.layout.layout_network_banner, contentChild, false)
+        bannerView = layoutInflater.inflate(R.layout.layout_network_banner, rootView, false)
         bannerText = bannerView?.findViewById(R.id.tvNetworkBannerText)
 
-        contentChild.addView(bannerView, 0)
+        val params = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.TOP
+        }
+
+        rootView.addView(bannerView, params)
     }
 
     private fun observeNetworkState() {

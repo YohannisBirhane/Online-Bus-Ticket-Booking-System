@@ -162,3 +162,10 @@ powershell
 You should see tcp:5000 tcp:5000.
 
 (Note: If you unplug your phone or reconnect wireless debugging, re-run the adb reverse tcp:5000 tcp:5000 command. If you are using an Android Emulator instead of a real phone, adb reverse tcp:5000 tcp:5000 also works the same way.)
+
+
+Whenever you connect a new phone or launch another emulator, run this command in PowerShell to enable port forwarding for all attached devices at once:
+$devices = (adb devices | Select-String -Pattern "\tdevice$").Line -replace "\tdevice", ""
+foreach ($dev in $devices) {
+    adb -s $dev reverse tcp:5000 tcp:5000
+}
