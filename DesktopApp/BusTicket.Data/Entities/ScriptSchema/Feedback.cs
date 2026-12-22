@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -17,7 +17,24 @@ public partial class Feedback
     public Guid UserId { get; set; }
 
     [Column("trip_id")]
-    public long TripId { get; set; }
+    public long? TripId { get; set; }
+
+    [Column("recipient_user_id")]
+    public Guid? RecipientUserId { get; set; }
+
+    [Column("recipient_role")]
+    [StringLength(30)]
+    [Unicode(false)]
+    public string? RecipientRole { get; set; }
+
+    [Column("sender_role")]
+    [StringLength(30)]
+    [Unicode(false)]
+    public string? SenderRole { get; set; }
+
+    [Column("subject")]
+    [StringLength(120)]
+    public string? Subject { get; set; }
 
     [Column("rating")]
     public short Rating { get; set; }
@@ -29,9 +46,13 @@ public partial class Feedback
     [Precision(0)]
     public DateTime CreatedAt { get; set; }
 
+    [ForeignKey("RecipientUserId")]
+    [InverseProperty("ReceivedFeedbacks")]
+    public virtual User? RecipientUser { get; set; }
+
     [ForeignKey("TripId")]
     [InverseProperty("Feedbacks")]
-    public virtual Trip Trip { get; set; } = null!;
+    public virtual Trip? Trip { get; set; }
 
     [ForeignKey("UserId")]
     [InverseProperty("Feedbacks")]

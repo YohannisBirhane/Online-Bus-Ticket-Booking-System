@@ -195,12 +195,13 @@ IF OBJECT_ID('dbo.Tickets', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Tickets (
         ticket_id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_Tickets PRIMARY KEY,
-        booking_id bigint NOT NULL CONSTRAINT UQ_Tickets_Booking UNIQUE CONSTRAINT FK_Tickets_Bookings FOREIGN KEY REFERENCES dbo.Bookings(booking_id),
+        booking_seat_id bigint NOT NULL CONSTRAINT UQ_Tickets_BookingSeat UNIQUE CONSTRAINT FK_Tickets_BookingSeats FOREIGN KEY REFERENCES dbo.BookingSeats(booking_seat_id),
         ticket_number varchar(30) NOT NULL CONSTRAINT UQ_Tickets_Number UNIQUE,
-        qr_code_token uniqueidentifier NOT NULL CONSTRAINT DF_Tickets_QRToken DEFAULT (newid()),
+        qr_code_token uniqueidentifier NOT NULL CONSTRAINT UQ_Tickets_QRToken UNIQUE CONSTRAINT DF_Tickets_QRToken DEFAULT (newid()),
         ticket_status varchar(20) NOT NULL CONSTRAINT DF_Tickets_Status DEFAULT 'Issued',
         issued_at datetime2(0) NOT NULL CONSTRAINT DF_Tickets_IssuedAt DEFAULT (sysutcdatetime()),
-        used_at datetime2(0) NULL
+        used_at datetime2(0) NULL,
+        issued_by_user_id uniqueidentifier NULL CONSTRAINT FK_Tickets_IssuedBy FOREIGN KEY REFERENCES dbo.Users(user_id)
     );
 END;
 GO

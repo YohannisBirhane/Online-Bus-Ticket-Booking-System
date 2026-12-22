@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -40,6 +40,9 @@ public partial class Driver
 
     [InverseProperty("Driver")]
     public virtual DriverAssignment? DriverAssignment { get; set; }
+
+    [InverseProperty("Driver")]
+    public virtual ICollection<DriverLineup> DriverLineups { get; set; } = new List<DriverLineup>();
 
     [InverseProperty("Driver")]
     public virtual ICollection<Trip> Trips { get; set; } = new List<Trip>();

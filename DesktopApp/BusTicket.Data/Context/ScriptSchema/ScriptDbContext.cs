@@ -26,6 +26,8 @@ public partial class ScriptDbContext : DbContext
 
     public virtual DbSet<DriverAssignment> DriverAssignments { get; set; }
 
+    public virtual DbSet<DriverLineup> DriverLineups { get; set; }
+
     public virtual DbSet<Feedback> Feedbacks { get; set; }
 
     public virtual DbSet<Notification> Notifications { get; set; }
@@ -174,11 +176,30 @@ public partial class ScriptDbContext : DbContext
                 .HasConstraintName("FK_DriverAssignments_BusDriver");
         });
 
+        modelBuilder.Entity<DriverLineup>(entity =>
+        {
+            entity.ToTable("DriverLineups");
+            entity.Property(e => e.Status).HasDefaultValue("Waiting", "DF_DriverLineups_Status");
+            entity.Property(e => e.EnteredAt).HasDefaultValueSql("(sysutcdatetime())", "DF_DriverLineups_EnteredAt");
+
+            entity.HasOne(d => d.Driver).WithMany(p => p.DriverLineups)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_DriverLineups_Drivers");
+
+            entity.HasOne(d => d.Route).WithMany(p => p.DriverLineups)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_DriverLineups_Routes");
+        });
+
         modelBuilder.Entity<Feedback>(entity =>
         {
             entity.ToTable("Feedback", table =>
                 table.HasCheckConstraint("CK_Feedback_Rating", "[rating] >= 1 AND [rating] <= 5"));
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(sysutcdatetime())");
+
+            entity.HasOne(d => d.RecipientUser).WithMany(p => p.ReceivedFeedbacks)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Feedback_RecipientUsers");
 
             entity.HasOne(d => d.Trip).WithMany(p => p.Feedbacks)
                 .OnDelete(DeleteBehavior.ClientSetNull)

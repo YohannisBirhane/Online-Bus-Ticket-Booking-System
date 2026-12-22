@@ -463,6 +463,62 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         });
                 });
 
+            modelBuilder.Entity("BusTicket.Data.Entities.ScriptSchema.DriverLineup", b =>
+                {
+                    b.Property<long>("LineupId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("lineup_id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("LineupId"));
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("completed_at");
+
+                    b.Property<Guid>("DriverId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("driver_id");
+
+                    b.Property<DateTime>("EnteredAt")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("entered_at")
+                        .HasDefaultValueSql("(sysutcdatetime())", "DF_DriverLineups_EnteredAt");
+
+                    b.Property<DateTime?>("PromotedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("promoted_at");
+
+                    b.Property<int>("QueuePosition")
+                        .HasColumnType("int")
+                        .HasColumnName("queue_position");
+
+                    b.Property<long>("RouteId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("route_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("status")
+                        .HasDefaultValue("Waiting", "DF_DriverLineups_Status");
+
+                    b.HasKey("LineupId");
+
+                    b.HasIndex("DriverId");
+
+                    b.HasIndex("RouteId");
+
+                    b.ToTable("DriverLineups", (string)null);
+                });
+
             modelBuilder.Entity("BusTicket.Data.Entities.ScriptSchema.Feedback", b =>
                 {
                     b.Property<long>("FeedbackId")
@@ -487,7 +543,28 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         .HasColumnType("smallint")
                         .HasColumnName("rating");
 
-                    b.Property<long>("TripId")
+                    b.Property<string>("RecipientRole")
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("recipient_role");
+
+                    b.Property<Guid?>("RecipientUserId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("recipient_user_id");
+
+                    b.Property<string>("SenderRole")
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("sender_role");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)")
+                        .HasColumnName("subject");
+
+                    b.Property<long?>("TripId")
                         .HasColumnType("bigint")
                         .HasColumnName("trip_id");
 
@@ -496,6 +573,8 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         .HasColumnName("user_id");
 
                     b.HasKey("FeedbackId");
+
+                    b.HasIndex("RecipientUserId");
 
                     b.HasIndex("TripId");
 
@@ -538,6 +617,10 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         .IsUnicode(false)
                         .HasColumnType("varchar(30)")
                         .HasColumnName("notification_type");
+
+                    b.Property<long?>("RelatedTripId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("related_trip_id");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -1327,12 +1410,35 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                     b.Navigation("Route");
                 });
 
+            modelBuilder.Entity("BusTicket.Data.Entities.ScriptSchema.DriverLineup", b =>
+                {
+                    b.HasOne("BusTicket.Data.Entities.ScriptSchema.Driver", "Driver")
+                        .WithMany("DriverLineups")
+                        .HasForeignKey("DriverId")
+                        .IsRequired()
+                        .HasConstraintName("FK_DriverLineups_Drivers");
+
+                    b.HasOne("BusTicket.Data.Entities.ScriptSchema.Route", "Route")
+                        .WithMany("DriverLineups")
+                        .HasForeignKey("RouteId")
+                        .IsRequired()
+                        .HasConstraintName("FK_DriverLineups_Routes");
+
+                    b.Navigation("Driver");
+
+                    b.Navigation("Route");
+                });
+
             modelBuilder.Entity("BusTicket.Data.Entities.ScriptSchema.Feedback", b =>
                 {
+                    b.HasOne("BusTicket.Data.Entities.ScriptSchema.User", "RecipientUser")
+                        .WithMany("ReceivedFeedbacks")
+                        .HasForeignKey("RecipientUserId")
+                        .HasConstraintName("FK_Feedback_RecipientUsers");
+
                     b.HasOne("BusTicket.Data.Entities.ScriptSchema.Trip", "Trip")
                         .WithMany("Feedbacks")
                         .HasForeignKey("TripId")
-                        .IsRequired()
                         .HasConstraintName("FK_Feedback_Trips");
 
                     b.HasOne("BusTicket.Data.Entities.ScriptSchema.User", "User")
@@ -1340,6 +1446,8 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                         .HasForeignKey("UserId")
                         .IsRequired()
                         .HasConstraintName("FK_Feedback_Users");
+
+                    b.Navigation("RecipientUser");
 
                     b.Navigation("Trip");
 
@@ -1512,6 +1620,8 @@ namespace BusTicket.Data.Migrations.ScriptSchema
 
                     b.Navigation("DriverAssignment");
 
+                    b.Navigation("DriverLineups");
+
                     b.Navigation("Trips");
                 });
 
@@ -1528,6 +1638,8 @@ namespace BusTicket.Data.Migrations.ScriptSchema
             modelBuilder.Entity("BusTicket.Data.Entities.ScriptSchema.Route", b =>
                 {
                     b.Navigation("DriverAssignments");
+
+                    b.Navigation("DriverLineups");
 
                     b.Navigation("Trips");
                 });
@@ -1562,6 +1674,8 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                     b.Navigation("IssuedTickets");
 
                     b.Navigation("Notifications");
+
+                    b.Navigation("ReceivedFeedbacks");
 
                     b.Navigation("RecordedPayments");
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -30,6 +30,9 @@ public partial class Notification
 
     [Column("is_read")]
     public bool IsRead { get; set; }
+
+    [Column("related_trip_id")]
+    public long? RelatedTripId { get; set; }
 
     [Column("created_at")]
     [Precision(0)]
