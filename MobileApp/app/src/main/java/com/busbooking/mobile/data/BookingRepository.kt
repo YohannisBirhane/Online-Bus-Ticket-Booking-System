@@ -9,12 +9,15 @@ import com.busbooking.mobile.model.DriverDashboard
 import com.busbooking.mobile.model.DriverTrip
 import com.busbooking.mobile.model.FeedbackBoardResponse
 import com.busbooking.mobile.model.FeedbackItemResponse
+import com.busbooking.mobile.model.InitializeChapaPaymentRequest
+import com.busbooking.mobile.model.InitializeChapaPaymentResponse
 import com.busbooking.mobile.model.LineupManagerDashboardResponse
 import com.busbooking.mobile.model.LoginRequest
 import com.busbooking.mobile.model.LoginResponse
 import com.busbooking.mobile.model.NotificationBoardResponse
 import com.busbooking.mobile.model.PassengerTicketResponse
 import com.busbooking.mobile.model.PassengerTrip
+import com.busbooking.mobile.model.PaymentMethodOptionResponse
 import com.busbooking.mobile.model.ProfileResponse
 import com.busbooking.mobile.model.ProfileUpdateRequest
 import com.busbooking.mobile.model.ReservationResponse
@@ -25,6 +28,7 @@ import com.busbooking.mobile.model.SendFeedbackRequest
 import com.busbooking.mobile.model.SimulatePaymentRequest
 import com.busbooking.mobile.model.TicketVerificationResponse
 import com.busbooking.mobile.model.UpdateTripStatusRequest
+import com.busbooking.mobile.model.VerifyChapaPaymentRequest
 import com.busbooking.mobile.model.VerifyTicketRequest
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
@@ -158,6 +162,30 @@ class BookingRepository(private val apiService: ApiService = ApiService.create()
         apiService.simulatePaymentBatch(
             bearer(token),
             BatchSimulatePaymentRequest(reservationIds, succeeded)
+        )
+    }
+
+    suspend fun getPaymentMethods(token: String): Result<List<PaymentMethodOptionResponse>> =
+        execute { apiService.getPaymentMethods(bearer(token)) }
+
+    suspend fun initializeChapaPayment(
+        token: String,
+        reservationIds: List<String>,
+        paymentMethod: String? = null
+    ): Result<InitializeChapaPaymentResponse> = execute {
+        apiService.initializeChapaPayment(
+            bearer(token),
+            InitializeChapaPaymentRequest(reservationIds, paymentMethod)
+        )
+    }
+
+    suspend fun verifyChapaPayment(
+        token: String,
+        txRef: String
+    ): Result<BatchReservationResponse> = execute {
+        apiService.verifyChapaPayment(
+            bearer(token),
+            VerifyChapaPaymentRequest(txRef)
         )
     }
 

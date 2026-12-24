@@ -1,5 +1,6 @@
 package com.busbooking.mobile
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -12,9 +13,12 @@ import android.widget.AutoCompleteTextView
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -29,6 +33,7 @@ import com.busbooking.mobile.model.NotificationBoardResponse
 import com.busbooking.mobile.model.NotificationResponse
 import com.busbooking.mobile.model.PassengerTicketResponse
 import com.busbooking.mobile.model.PassengerTrip
+import com.busbooking.mobile.model.PaymentMethodOptionResponse
 import com.busbooking.mobile.model.SendFeedbackRequest
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
@@ -54,6 +59,25 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
     private var selectedFeedbackRecipientType: String = "Driver"
     private var selectedFeedbackDriverUserId: String? = null
     private var selectedFeedbackRating: Int = 5
+    private var availablePaymentMethods: List<PaymentMethodOptionResponse> = defaultPaymentMethodOptions()
+
+    private val chapaCheckoutLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val txRef = result.data?.getStringExtra(ChapaCheckoutActivity.EXTRA_TX_REF).orEmpty()
+            if (txRef.isNotBlank()) {
+                verifyChapaPayment(txRef)
+            }
+        } else {
+            Snackbar.make(
+                findViewById(R.id.passengerRoot),
+                "Chapa checkout was closed before confirmation.",
+                Snackbar.LENGTH_LONG
+            ).show()
+            loadTrips()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,6 +116,7 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
         setupRouteFilter()
         setupFeedbackForm()
         loadRoutesForFilter()
+        loadPaymentMethods()
         loadProfile()
         loadTrips()
         loadTickets()
@@ -509,14 +534,55 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
             setPadding(0, dp(12), 0, dp(12))
         }
         val tvNote = TextView(this).apply {
-            text = "Your seats are held for 1 minute while you complete payment. If not paid within 1 minute, the hold expires and seats are released to other passengers."
+            text = "Your seats are held while you complete payment. Choose a payment method below:"
             textSize = 13f
             setTextColor(getColor(R.color.ink_muted))
+        }
+
+        val methods = availablePaymentMethods.ifEmpty { defaultPaymentMethodOptions() }
+        var selectedMethod = methods.first()
+
+        val tvMethodHeader = TextView(this).apply {
+            text = "Select Payment Method"
+            textSize = 15f
+            setTextColor(getColor(R.color.ink))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(14), 0, dp(6))
+        }
+
+        val radioGroup = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+        }
+
+        methods.forEachIndexed { index, method ->
+            val radioBtn = RadioButton(this).apply {
+                id = View.generateViewId()
+                text = "${method.label}\n${method.description}"
+                textSize = 14f
+                setTextColor(getColor(R.color.ink))
+                buttonTintList = ColorStateList.valueOf(getColor(R.color.brand_teal))
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+            }
+            radioGroup.addView(radioBtn)
+            if (index == 0) {
+                radioGroup.check(radioBtn.id)
+            }
+            radioBtn.setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked) {
+                    selectedMethod = method
+                }
+            }
         }
 
         layout.addView(tvDetails)
         layout.addView(tvTimer)
         layout.addView(tvNote)
+        layout.addView(tvMethodHeader)
+        layout.addView(radioGroup)
+
+        val scrollWrapper = ScrollView(this).apply {
+            addView(layout)
+        }
 
         var dialog: AlertDialog? = null
         var isCompleted = false
@@ -544,8 +610,8 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
         val resIds = batchRes.reservations.map { it.reservationId }
 
         dialog = AlertDialog.Builder(this)
-            .setTitle("Complete Payment (1-Min Hold)")
-            .setView(layout)
+            .setTitle("Complete Payment (Chapa)")
+            .setView(scrollWrapper)
             .setCancelable(false)
             .setNegativeButton("Cancel Hold") { _, _ ->
                 if (!isCompleted) {
@@ -554,17 +620,105 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
                     submitMultiSimulatedPayment(resIds, succeeded = false)
                 }
             }
-            .setPositiveButton("Pay Now (Simulate)") { _, _ ->
+            .setPositiveButton("Pay Now") { _, _ ->
                 if (!isCompleted) {
                     isCompleted = true
                     countDownTimer.cancel()
-                    submitMultiSimulatedPayment(resIds, succeeded = true)
+                    startChapaCheckout(resIds, selectedMethod.code, selectedMethod.label)
                 }
             }
             .create()
 
         dialog.show()
         countDownTimer.start()
+    }
+
+    private fun loadPaymentMethods() {
+        val token = session?.accessToken ?: return
+        lifecycleScope.launch {
+            repository.getPaymentMethods(token)
+                .onSuccess { methods ->
+                    if (methods.isNotEmpty()) {
+                        availablePaymentMethods = methods
+                    }
+                }
+        }
+    }
+
+    private fun defaultPaymentMethodOptions(): List<PaymentMethodOptionResponse> = listOf(
+        PaymentMethodOptionResponse("TELEBIRR", "Telebirr", "Pay with your Telebirr wallet via Chapa"),
+        PaymentMethodOptionResponse("CBE_BIRR", "CBE Birr", "Pay with CBE Birr mobile wallet via Chapa"),
+        PaymentMethodOptionResponse("MOBILE_BANKING", "Mobile Banking", "Pay with Ethiopian banks, M-Pesa, or card via Chapa")
+    )
+
+    private fun startChapaCheckout(
+        reservationIds: List<String>,
+        paymentMethodCode: String,
+        paymentMethodLabel: String
+    ) {
+        val token = session?.accessToken ?: return signOut()
+        val progress = findViewById<ProgressBar>(R.id.passengerProgress)
+        progress.visibility = View.VISIBLE
+
+        lifecycleScope.launch {
+            repository.initializeChapaPayment(token, reservationIds, paymentMethodCode)
+                .onSuccess { init ->
+                    val intent = Intent(this@PassengerDashboardActivity, ChapaCheckoutActivity::class.java).apply {
+                        putExtra(ChapaCheckoutActivity.EXTRA_CHECKOUT_URL, init.checkoutUrl)
+                        putExtra(ChapaCheckoutActivity.EXTRA_RETURN_URL_PREFIX, init.returnUrlPrefix)
+                        putExtra(ChapaCheckoutActivity.EXTRA_TX_REF, init.txRef)
+                        putExtra(ChapaCheckoutActivity.EXTRA_PAYMENT_METHOD_LABEL, paymentMethodLabel)
+                    }
+                    chapaCheckoutLauncher.launch(intent)
+                }
+                .onFailure { error ->
+                    showError(error)
+                    loadTrips()
+                }
+            progress.visibility = View.GONE
+        }
+    }
+
+    private fun verifyChapaPayment(txRef: String) {
+        val token = session?.accessToken ?: return signOut()
+        val progress = findViewById<ProgressBar>(R.id.passengerProgress)
+        progress.visibility = View.VISIBLE
+
+        lifecycleScope.launch {
+            repository.verifyChapaPayment(token, txRef)
+                .onSuccess { batchRes ->
+                    showConfirmedBookingDialog(batchRes)
+                    loadTrips()
+                    loadTickets()
+                    loadNotifications(showToastForNew = true)
+                }
+                .onFailure { error ->
+                    showError(error)
+                    loadTrips()
+                }
+            progress.visibility = View.GONE
+        }
+    }
+
+    private fun showConfirmedBookingDialog(batchRes: BatchReservationResponse) {
+        if (batchRes.reservations.isNotEmpty()) {
+            val ticketNums = batchRes.reservations.mapNotNull { it.ticketNumber }
+            val seatNums = batchRes.reservations.map { it.seatNumber }.joinToString(", ")
+            AlertDialog.Builder(this@PassengerDashboardActivity)
+                .setTitle("Booking & Payment Confirmed!")
+                .setMessage(
+                    "Tickets Issued Successfully!\n\n" +
+                        "Ticket Numbers: ${ticketNums.joinToString(", ")}\n" +
+                        "Seat Numbers: $seatNums (${batchRes.reservations.size} seats)\n" +
+                        "Bus Plate Number: ${batchRes.plateNumber ?: "ET-B-10001"}\n" +
+                        "Total Amount Paid: ETB ${formatFare(batchRes.totalAmount)}"
+                )
+                .setPositiveButton("View in My Tickets") { d, _ ->
+                    d.dismiss()
+                    findViewById<BottomNavigationView>(R.id.bottomNavPassenger).selectedItemId = R.id.nav_passenger_tickets
+                }
+                .show()
+        }
     }
 
     private fun submitMultiSimulatedPayment(reservationIds: List<String>, succeeded: Boolean) {
@@ -576,22 +730,7 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
             repository.simulatePaymentBatch(token, reservationIds, succeeded)
                 .onSuccess { batchRes ->
                     if (succeeded && batchRes.reservations.isNotEmpty()) {
-                        val ticketNums = batchRes.reservations.mapNotNull { it.ticketNumber }
-                        val seatNums = batchRes.reservations.map { it.seatNumber }.joinToString(", ")
-                        AlertDialog.Builder(this@PassengerDashboardActivity)
-                            .setTitle("Booking & Payment Confirmed!")
-                            .setMessage(
-                                "Tickets Issued Successfully!\n\n" +
-                                    "Ticket Numbers: ${ticketNums.joinToString(", ")}\n" +
-                                    "Seat Numbers: $seatNums (${batchRes.reservations.size} seats)\n" +
-                                    "Bus Plate Number: ${batchRes.plateNumber ?: "ET-B-10001"}\n" +
-                                    "Total Amount Paid: ETB ${formatFare(batchRes.totalAmount)}"
-                            )
-                            .setPositiveButton("View in My Tickets") { d, _ ->
-                                d.dismiss()
-                                findViewById<BottomNavigationView>(R.id.bottomNavPassenger).selectedItemId = R.id.nav_passenger_tickets
-                            }
-                            .show()
+                        showConfirmedBookingDialog(batchRes)
                     } else {
                         Snackbar.make(
                             findViewById(R.id.passengerRoot),
@@ -657,24 +796,53 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
         content.addView(label("Total Paid: ETB ${formatFare(ticket.totalAmount)}", 15, true, getColor(R.color.brand_teal)))
         content.addView(label("Departure: ${formatDeparture(ticket.departureTime)}", 13, false, getColor(R.color.ink_muted)))
 
-        val deleteButton = MaterialButton(this).apply {
-            text = "Delete / Cancel Ticket"
-            isAllCaps = false
-            textSize = 14f
-            backgroundTintList = ColorStateList.valueOf(getColor(R.color.danger_red))
-            setOnClickListener { confirmDeleteTicket(ticket) }
+        val isIssued = ticket.ticketStatus.equals("Issued", ignoreCase = true)
+        content.addView(
+            label(
+                "Status: ${if (isIssued) "Issued (Active)" else ticket.ticketStatus}",
+                13,
+                true,
+                if (isIssued) getColor(R.color.brand_teal) else getColor(R.color.ink_muted)
+            )
+        )
+
+        if (isIssued) {
+            val cancelButton = MaterialButton(this).apply {
+                text = "Cancel Ticket"
+                isAllCaps = false
+                textSize = 14f
+                backgroundTintList = ColorStateList.valueOf(getColor(R.color.danger_red))
+                setOnClickListener { confirmDeleteTicket(ticket) }
+            }
+            content.addView(cancelButton)
         }
-        content.addView(deleteButton)
         card.addView(content)
         return card
     }
 
     private fun confirmDeleteTicket(ticket: PassengerTicketResponse) {
+        val feePercent = ticket.refundFeePercent.coerceIn(0.0, 100.0)
+        val refundLine = when {
+            !ticket.allowRefunds -> "Refund policy: Refunds are currently disabled (no refund will be issued)."
+            feePercent >= 100.0 -> "Cancellation fee: 100% (ETB 0.00 refund)."
+            feePercent > 0.0 -> {
+                val netRefund = kotlin.math.round(ticket.totalAmount * (1.0 - feePercent / 100.0) * 100.0) / 100.0
+                val penaltyFee = (ticket.totalAmount - netRefund).coerceAtLeast(0.0)
+                val feeLabel = if (feePercent % 1.0 == 0.0) "${feePercent.toInt()}%" else String.format(Locale.US, "%.2f%%", feePercent)
+                "Cancellation fee ($feeLabel): ETB ${formatFare(penaltyFee)}\nEstimated refund: ETB ${formatFare(netRefund)}"
+            }
+            else -> "Full refund: ETB ${formatFare(ticket.totalAmount)}"
+        }
+
         AlertDialog.Builder(this)
-            .setTitle("Delete / Cancel Ticket")
-            .setMessage("Are you sure you want to cancel ticket '${ticket.ticketNumber}'? Your seat (Seat ${ticket.seatNumber}) will be released back to available status.")
+            .setTitle("Cancel Ticket")
+            .setMessage(
+                "Are you sure you want to cancel ticket '${ticket.ticketNumber}' (Seat ${ticket.seatNumber})?\n\n" +
+                    "$refundLine\n\n" +
+                    "Your seat will be released back to available status."
+            )
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("Delete Ticket") { _, _ -> deleteTicket(ticket.ticketId) }
+            .setPositiveButton("Confirm Cancel") { _, _ -> deleteTicket(ticket.ticketId) }
             .show()
     }
 
@@ -683,10 +851,11 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
         lifecycleScope.launch {
             repository.deletePassengerTicket(token, ticketId)
                 .onSuccess {
-                    Snackbar.make(findViewById(R.id.passengerRoot), "Ticket deleted and seat released back to available!", Snackbar.LENGTH_LONG)
+                    Snackbar.make(findViewById(R.id.passengerRoot), "Ticket cancelled and seat released!", Snackbar.LENGTH_LONG)
                         .show()
                     loadTickets()
                     loadTrips()
+                    loadNotifications(showToastForNew = true)
                 }
                 .onFailure(::showError)
         }

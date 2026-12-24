@@ -26,9 +26,11 @@ builder.Services.AddScoped<IDriverManagementService, DriverManagementService>();
 builder.Services.AddScoped<IDesktopDataService, DesktopDataService>();
 builder.Services.AddScoped<ISystemSettingsService, SystemSettingsService>();
 builder.Services.AddScoped<DatabaseInitializer>();
+builder.Services.AddScoped<DemoDataSeeder>();
 builder.Services.AddScoped<IPasswordHasher<ScriptUser>, PasswordHasher<ScriptUser>>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+builder.Services.AddHttpClient<IChapaPaymentService, ChapaPaymentService>();
 builder.Services.AddScoped<IMobileBookingService, MobileBookingService>();
 builder.Services.AddHostedService<TripReminderBackgroundService>();
 
@@ -67,6 +69,13 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var initializer = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
     await initializer.InitializeAsync();
+
+    if (args.Contains("--seed-demo", StringComparer.OrdinalIgnoreCase))
+    {
+        var seeder = scope.ServiceProvider.GetRequiredService<DemoDataSeeder>();
+        await seeder.SeedAsync();
+        return;
+    }
 }
 
 if (app.Environment.IsDevelopment())

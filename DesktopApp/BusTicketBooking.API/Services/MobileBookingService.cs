@@ -7,11 +7,14 @@ namespace BusTicketBooking.API.Services;
 
 public sealed class BookingConflictException(string message) : Exception(message);
 
+public sealed class BookingForbiddenException(string message) : Exception(message);
+
 public sealed class BookingNotFoundException(string message) : Exception(message);
 
 public sealed partial class MobileBookingService(
     IConfiguration configuration,
     IPasswordHasher<ScriptUser> passwordHasher,
+    IChapaPaymentService chapaPaymentService,
     ILogger<MobileBookingService> logger) : IMobileBookingService
 {
     private static readonly TimeSpan SeatHoldDuration = TimeSpan.FromMinutes(1);

@@ -41,6 +41,15 @@ internal static class MobileControllerHelpers
         {
             return controller.Conflict(new { message = exception.Message });
         }
+        catch (BookingForbiddenException exception)
+        {
+            return controller.StatusCode(StatusCodes.Status403Forbidden, new { message = exception.Message });
+        }
+        catch (InvalidOperationException exception)
+        {
+            logger.LogWarning(exception, "External gateway or configuration operation failed.");
+            return controller.StatusCode(StatusCodes.Status502BadGateway, new { message = exception.Message });
+        }
         catch (SqlException exception)
         {
             logger.LogError(exception, sqlErrorMessage);
