@@ -1,18 +1,25 @@
 package com.busbooking.mobile.ui.base
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.busbooking.mobile.R
 import com.busbooking.mobile.network.NetworkMonitor
+import com.busbooking.mobile.notification.NotificationHelper
+import com.busbooking.mobile.notification.NotificationPollWorker
 import kotlinx.coroutines.launch
 
 abstract class BaseNetworkActivity : AppCompatActivity() {
@@ -20,6 +27,20 @@ abstract class BaseNetworkActivity : AppCompatActivity() {
     private var bannerView: View? = null
     private var bannerText: TextView? = null
     private var wasOffline = false
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    protected fun setupNotificationsForDashboard() {
+        NotificationHelper.createNotificationChannel(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        NotificationPollWorker.schedule(this)
+    }
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)

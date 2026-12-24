@@ -52,13 +52,13 @@ class DriverDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActivit
     private var endCalendar: Calendar? = null
     private var currentDashboard: DriverDashboard? = null
     private var selectedFeedbackRating: Int = 5
-    private var lastKnownNotificationIds: Set<Long> = emptySet()
-    private var hasInitializedNotifications = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_driver_dashboard)
+
+        AuthSessionStore.init(applicationContext)
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.driverRoot)) { view, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -72,6 +72,7 @@ class DriverDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActivit
         }
 
         setupBottomNavigation()
+        setupNotificationsForDashboard()
         setupFeedbackRatingDropdown()
 
         findViewById<MaterialButton>(R.id.btnDriverLogout).setOnClickListener { signOut() }
@@ -89,6 +90,20 @@ class DriverDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActivit
         loadNotifications(showToastForNew = false)
         loadFeedbackBoard()
         startLivePolling()
+        handleNotificationNavigation(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationNavigation(intent)
+    }
+
+    private fun handleNotificationNavigation(intent: Intent?) {
+        if (intent?.getBooleanExtra(com.busbooking.mobile.notification.NotificationHelper.EXTRA_NAVIGATE_TO_NOTIFICATIONS, false) == true) {
+            findViewById<BottomNavigationView>(R.id.bottomNavDriver).selectedItemId = R.id.nav_driver_notifications
+            intent.removeExtra(com.busbooking.mobile.notification.NotificationHelper.EXTRA_NAVIGATE_TO_NOTIFICATIONS)
+        }
     }
 
     private fun startLivePolling() {
@@ -320,27 +335,19 @@ class DriverDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActivit
                 .onSuccess { board ->
                     updateNotificationBadge(board.unreadCount)
                     renderNotificationBoard(board)
-                    if (hasInitializedNotifications && showToastForNew) {
-                        val newestUnread = board.notifications.firstOrNull {
-                            !it.isRead && it.notificationId !in lastKnownNotificationIds
-                        }
-                        if (newestUnread != null) {
-                            com.busbooking.mobile.notification.NotificationHelper.showNotification(
-                                context = this@DriverDashboardActivity,
-                                notificationId = newestUnread.notificationId,
-                                title = newestUnread.title,
-                                message = newestUnread.message,
-                                role = "Driver"
-                            )
-                            Snackbar.make(
-                                findViewById(R.id.driverRoot),
-                                "${newestUnread.title}: ${newestUnread.message}",
-                                Snackbar.LENGTH_LONG
-                            ).show()
-                        }
+                    val newlyAlerted = com.busbooking.mobile.notification.NotificationHelper.dispatchNewNotifications(
+                        context = this@DriverDashboardActivity,
+                        board = board,
+                        role = "Driver"
+                    )
+                    if (showToastForNew && newlyAlerted.isNotEmpty()) {
+                        val newest = newlyAlerted.first()
+                        Snackbar.make(
+                            findViewById(R.id.driverRoot),
+                            "${newest.title}: ${newest.message}",
+                            Snackbar.LENGTH_LONG
+                        ).show()
                     }
-                    lastKnownNotificationIds = board.notifications.map { it.notificationId }.toSet()
-                    hasInitializedNotifications = true
                 }
         }
     }
@@ -974,6 +981,8 @@ class DriverDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActivit
     }
 
     private fun signOut() {
+        com.busbooking.mobile.notification.NotificationPollWorker.cancel(applicationContext)
+        com.busbooking.mobile.notification.NotificationHelper.clearShownHistory(applicationContext)
         AuthSessionStore.clear(applicationContext)
         val intent = Intent(this, MainActivity::class.java)
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
