@@ -16,7 +16,7 @@ public sealed partial class MobileBookingService
         await using (var tripCheck = connection.CreateCommand())
         {
             tripCheck.Transaction = transaction;
-            tripCheck.CommandText = "SELECT COUNT(*) FROM dbo.Trips WHERE driver_id = @driverId AND trip_status = 'Scheduled';";
+            tripCheck.CommandText = "SELECT COUNT(*) FROM dbo.Trips WHERE driver_id = @driverId AND trip_status IN ('Scheduled', 'Boarding', 'Started', 'Delayed');";
             tripCheck.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
             if (Convert.ToInt32(await tripCheck.ExecuteScalarAsync(cancellationToken)) > 0)
             {
@@ -75,7 +75,7 @@ public sealed partial class MobileBookingService
             SELECT TOP 1 t.route_id, t.driver_id, 1, 'Active', t.created_at, t.created_at
             FROM dbo.Trips t
             WHERE t.route_id = @routeId
-              AND t.trip_status = 'Scheduled'
+              AND t.trip_status IN ('Scheduled', 'Boarding', 'Started', 'Delayed')
               AND NOT EXISTS (
                   SELECT 1 FROM dbo.DriverLineups dl
                   WHERE dl.route_id = @routeId AND dl.status IN ('Active', 'Waiting')
