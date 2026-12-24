@@ -67,6 +67,10 @@
             android:name=".LineupManagerDashboardActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".TicketOfficerDashboardActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <receiver
             android:name=".notification.NotificationActionReceiver"
