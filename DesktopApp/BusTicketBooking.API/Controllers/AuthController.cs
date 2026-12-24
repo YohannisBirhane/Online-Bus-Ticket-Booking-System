@@ -1,18 +1,35 @@
 using System.Security.Claims;
 using BusTicketBooking.API.DTOs;
 using BusTicketBooking.API.Services;
+using BusTicketBooking.API.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BusTicketBooking.API.Controllers;
 
 /// <summary>
-/// Compatibility endpoints (/api/auth/*) for MobileApp clients, delegating to [IUserService].
+/// Compatibility endpoints (/api/auth/*) for MobileApp and Desktop clients, delegating to [IUserService].
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
 public class AuthController(IUserService userService) : ControllerBase
 {
+    [HttpPost("signup")]
+    [AllowAnonymous]
+    public async Task<ActionResult<SignUpResponse>> SignUp(
+        [FromBody] PassengerSignUpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var validationMessage = PassengerSignUpValidation.Validate(request);
+        if (validationMessage is not null)
+        {
+            return BadRequest(new SignUpResponse(false, validationMessage, null));
+        }
+
+        var result = await userService.RegisterMobilePassengerAsync(request, cancellationToken);
+        return StatusCode(result.StatusCode, result.Data);
+    }
+
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<ActionResult<AuthResponseDto>> Login([FromBody] LoginDto dto)
@@ -49,4 +66,24 @@ public class AuthController(IUserService userService) : ControllerBase
     [Authorize]
     public IActionResult Logout() =>
         Ok(new { message = "Logged out successfully." });
+
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    public async Task<ActionResult<BasicApiResponse>> ForgotPassword(
+        [FromBody] ForgotPasswordDto dto,
+        CancellationToken cancellationToken)
+    {
+        var result = await userService.RequestPasswordResetAsync(dto, cancellationToken);
+        return StatusCode(result.StatusCode, result.Data);
+    }
+
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    public async Task<ActionResult<BasicApiResponse>> ResetPasswordWithCode(
+        [FromBody] ResetPasswordWithCodeDto dto,
+        CancellationToken cancellationToken)
+    {
+        var result = await userService.ResetPasswordWithCodeAsync(dto, cancellationToken);
+        return StatusCode(result.StatusCode, result.Data);
+    }
 }
