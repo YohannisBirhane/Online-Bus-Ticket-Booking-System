@@ -7,4 +7,5 @@ public static class UserRoles
     public const string TicketOfficer = "Ticket Officer";
     public const string Driver = "Driver";
     public const string BusManager = "Bus Manager";
+    public const string LineupManager = "LineupManager";
 }
