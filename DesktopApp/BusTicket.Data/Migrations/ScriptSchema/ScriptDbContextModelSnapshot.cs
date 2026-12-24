@@ -1083,7 +1083,7 @@ namespace BusTicket.Data.Migrations.ScriptSchema
 
                     b.ToTable("Tickets", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Tickets_Status", "[ticket_status] IN ('Issued', 'Used', 'Cancelled', 'Expired')");
+                            t.HasCheckConstraint("CK_Tickets_Status", "[ticket_status] IN ('Issued', 'Used', 'Scanned', 'Cancelled', 'Expired')");
                         });
                 });
 
