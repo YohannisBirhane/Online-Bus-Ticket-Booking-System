@@ -68,10 +68,10 @@ public sealed partial class DesktopDataService
             return Failure<TicketRecordDto>(StatusCodes.Status404NotFound, "Ticket not found.");
         if (!TryNormalizeTicketStatus(dto.Status, out var status))
             return Failure<TicketRecordDto>(StatusCodes.Status400BadRequest, "Ticket status is not supported by the database schema.");
-        if (ticket.TicketStatus == "Used" && status != "Used")
-            return Failure<TicketRecordDto>(StatusCodes.Status409Conflict, "A used ticket cannot be changed back to another status.");
+        if (ticket.TicketStatus is "Used" or "Scanned" && status is not ("Used" or "Scanned"))
+            return Failure<TicketRecordDto>(StatusCodes.Status409Conflict, "A scanned/used ticket cannot be changed back to another status.");
         ticket.TicketStatus = status;
-        ticket.UsedAt = status == "Used" ? ticket.UsedAt ?? DateTime.UtcNow : null;
+        ticket.UsedAt = status is "Used" or "Scanned" ? ticket.UsedAt ?? DateTime.UtcNow : null;
         await context.SaveChangesAsync(cancellationToken);
         await LoadTicketAsync(ticket, cancellationToken);
         return Success(ToTicketDto(ticket), StatusCodes.Status200OK, "Ticket updated.");
@@ -88,8 +88,8 @@ public sealed partial class DesktopDataService
         var ticket = await FindTicketAsync(identifier, cancellationToken);
         if (ticket is null) return Failure<TicketRecordDto>(StatusCodes.Status404NotFound, "No ticket matched that identifier.");
         if (ticket.TicketStatus == "Cancelled") return Failure<TicketRecordDto>(StatusCodes.Status409Conflict, "This ticket has been cancelled.");
-        if (ticket.TicketStatus == "Used") return Failure<TicketRecordDto>(StatusCodes.Status409Conflict, "This ticket has already been used.");
-        ticket.TicketStatus = "Used";
+        if (ticket.TicketStatus is "Used" or "Scanned") return Failure<TicketRecordDto>(StatusCodes.Status409Conflict, "This ticket has already been scanned.");
+        ticket.TicketStatus = "Scanned";
         ticket.UsedAt = DateTime.UtcNow;
         context.TicketScans.Add(new TicketScan
         {
@@ -112,7 +112,7 @@ public sealed partial class DesktopDataService
         if (ticket is null) return Failure<TicketRecordDto>(StatusCodes.Status404NotFound, "Ticket not found.");
         if (officerUserId.HasValue && ticket.IssuedByUserId != officerUserId)
             return Failure<TicketRecordDto>(StatusCodes.Status404NotFound, "Ticket not found.");
-        if (ticket.TicketStatus == "Used") return Failure<TicketRecordDto>(StatusCodes.Status409Conflict, "A used ticket cannot be cancelled.");
+        if (ticket.TicketStatus is "Used" or "Scanned") return Failure<TicketRecordDto>(StatusCodes.Status409Conflict, "A scanned/used ticket cannot be cancelled.");
         if (officerUserId.HasValue)
         {
             var settings = await context.SystemSettings.AsNoTracking()
