@@ -13,6 +13,7 @@ public sealed partial class UserService : IUserService
     private readonly ScriptDbContext _context;
     private readonly IPasswordHasher<ScriptUser> _passwordHasher;
     private readonly IJwtTokenService _jwtTokenService;
+    private readonly IEmailSender _emailSender;
 
     private static readonly Dictionary<string, string> AllowedRoles = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -20,7 +21,8 @@ public sealed partial class UserService : IUserService
         [UserRoles.Passenger] = UserRoles.Passenger,
         [UserRoles.TicketOfficer] = UserRoles.TicketOfficer,
         [UserRoles.Driver] = UserRoles.Driver,
-        [UserRoles.BusManager] = UserRoles.BusManager
+        [UserRoles.BusManager] = UserRoles.BusManager,
+        [UserRoles.LineupManager] = UserRoles.LineupManager
     };
 
     private static readonly Dictionary<string, string> AllowedStatuses = new(StringComparer.OrdinalIgnoreCase)
@@ -34,11 +36,13 @@ public sealed partial class UserService : IUserService
     public UserService(
         ScriptDbContext context,
         IPasswordHasher<ScriptUser> passwordHasher,
-        IJwtTokenService jwtTokenService)
+        IJwtTokenService jwtTokenService,
+        IEmailSender emailSender)
     {
         _context = context;
         _passwordHasher = passwordHasher;
         _jwtTokenService = jwtTokenService;
+        _emailSender = emailSender;
     }
 
     public async Task<AuthResponseDto> RegisterAsync(RegisterDto dto)
@@ -79,6 +83,43 @@ public sealed partial class UserService : IUserService
         return BuildAuthSuccess(user, "User registered successfully.");
     }
 
+    public async Task<ServiceResult<SignUpResponse>> RegisterMobilePassengerAsync(
+        PassengerSignUpRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var email = request.Email!.Trim().ToLowerInvariant();
+        if (await IsEmailTakenAsync(email))
+        {
+            return new ServiceResult<SignUpResponse>(
+                false,
+                StatusCodes.Status409Conflict,
+                "An account with this email already exists.",
+                new SignUpResponse(false, "An account with this email already exists.", null));
+        }
+
+        var role = await FindRoleAsync(UserRoles.Passenger);
+        var user = new ScriptUser
+        {
+            RoleId = role.RoleId,
+            FullName = request.FullName!.Trim(),
+            Username = email,
+            Email = email,
+            PhoneNumber = Validation.PassengerSignUpValidation.NormalizePhone(request.PhoneNumber),
+            AccountStatus = "Active",
+            CreatedAt = DateTime.UtcNow
+        };
+        user.PasswordHash = _passwordHasher.HashPassword(user, request.Password!);
+
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return new ServiceResult<SignUpResponse>(
+            true,
+            StatusCodes.Status201Created,
+            "Your passenger account is ready.",
+            new SignUpResponse(true, "Your passenger account is ready.", user.UserId));
+    }
+
     public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
     {
         var email = dto.GetIdentifier().ToLowerInvariant();
@@ -91,10 +132,24 @@ public sealed partial class UserService : IUserService
             .Include(item => item.Role)
             .FirstOrDefaultAsync(item =>
                 item.Email.ToLower() == email || item.Username.ToLower() == email);
-        if (user is null ||
-            _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, dto.Password) == PasswordVerificationResult.Failed)
+        if (user is null)
         {
             return Failure("Authentication failed.");
+        }
+
+        var verified = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, dto.Password);
+        if (verified == PasswordVerificationResult.Failed)
+        {
+            if (!user.PasswordHash.StartsWith("pbkdf2-sha256$", StringComparison.Ordinal) ||
+                !LegacyPasswordVerifier.Verify(dto.Password, user.PasswordHash))
+            {
+                return Failure("Authentication failed.");
+            }
+
+            // Upgrade legacy mobile password hash into unified Identity format transparently.
+            user.PasswordHash = _passwordHasher.HashPassword(user, dto.Password);
+            user.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
         }
 
         if (!user.AccountStatus.Equals("Active", StringComparison.OrdinalIgnoreCase))
