@@ -118,6 +118,7 @@ public sealed record UpdateTripStatusMobileRequest(
 
 public sealed record PassengerTripResponse(
     string TripId,
+    long RouteId,
     string Origin,
     string Destination,
     string BusName,
