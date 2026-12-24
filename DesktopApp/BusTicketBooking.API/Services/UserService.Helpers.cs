@@ -53,13 +53,24 @@ public sealed partial class UserService
         return SuccessResult<object?>(null, StatusCodes.Status204NoContent, "User deleted.");
     }
 
-    private AuthResponseDto BuildAuthSuccess(ScriptUser user, string message) => new()
+    private AuthResponseDto BuildAuthSuccess(ScriptUser user, string message)
     {
-        Success = true,
-        Message = message,
-        Token = _jwtTokenService.GenerateToken(user),
-        User = new UserAuthDto(user.UserId.ToString(), user.FullName, user.Email, user.PhoneNumber, user.Role.RoleName)
-    };
+        var token = _jwtTokenService.GenerateToken(user);
+        return new AuthResponseDto
+        {
+            Success = true,
+            Message = message,
+            Token = token,
+            User = new UserAuthDto(user.UserId.ToString(), user.FullName, user.Email, user.PhoneNumber, user.Role.RoleName),
+            AccessToken = token,
+            ExpiresAt = DateTimeOffset.UtcNow.AddHours(2),
+            UserId = user.UserId.ToString(),
+            FullName = user.FullName,
+            Email = user.Email,
+            PhoneNumber = user.PhoneNumber,
+            Role = user.Role.RoleName
+        };
+    }
 
     private async Task<ScriptUser?> FindUserAsync(
         string idOrCode,
