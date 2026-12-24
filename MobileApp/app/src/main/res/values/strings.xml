@@ -90,12 +90,12 @@
     <string name="action_confirm_boarding">Confirm Boarding</string>
     <string name="action_scan_next">Scan Next Ticket</string>
     <string name="title_valid_ticket">Valid Ticket</string>
-    <string name="title_already_boarded">Already Boarded</string>
+    <string name="title_already_boarded">Already Scanned</string>
     <string name="title_invalid_ticket">Invalid Ticket</string>
     <string name="title_trip_mismatch">Trip Mismatch</string>
-    <string name="msg_valid_ticket">Ticket verified! Click confirm to mark passenger as boarded.</string>
-    <string name="msg_already_boarded">This ticket was already scanned and marked as boarded.</string>
-    <string name="msg_invalid_ticket">Ticket code is invalid, cancelled, or not found.</string>
+    <string name="msg_valid_ticket">Ticket is valid! Ticket status is now Scanned.</string>
+    <string name="msg_already_boarded">This ticket was already scanned. Passenger cannot enter with the same Ticket ID.</string>
+    <string name="msg_invalid_ticket">Ticket ID is invalid, cancelled, or not found.</string>
     <string name="msg_trip_mismatch">This ticket belongs to a different trip schedule.</string>
     <string name="scan_qr_code">Scan QR Code</string>
     <string name="camera_permission_required">Camera permission is required to scan ticket QR codes.</string>

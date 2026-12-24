@@ -52,6 +52,10 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".ChapaCheckoutActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".PassengerManifestActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
@@ -61,6 +65,10 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".LineupManagerDashboardActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".TicketOfficerDashboardActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 

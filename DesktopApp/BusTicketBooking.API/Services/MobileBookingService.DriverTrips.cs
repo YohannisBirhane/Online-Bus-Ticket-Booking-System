@@ -49,12 +49,12 @@ public sealed partial class MobileBookingService
         {
             checkCmd.CommandText = """
                 SELECT COUNT(*) FROM dbo.Trips
-                WHERE driver_id = @driverId AND trip_status = 'Scheduled';
+                WHERE driver_id = @driverId AND trip_status IN ('Scheduled', 'Boarding', 'Started', 'Delayed');
                 """;
             checkCmd.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
             if (Convert.ToInt32(await checkCmd.ExecuteScalarAsync(cancellationToken)) > 0)
             {
-                throw new BookingConflictException("You already have an active scheduled trip. One driver can only have 1 active trip at a time. Delete or complete your current trip to add another.");
+                throw new BookingConflictException("You already have an active trip. One driver can only create and hold 1 active trip at a time.");
             }
         }
 
@@ -64,7 +64,7 @@ public sealed partial class MobileBookingService
         {
             routeTripCheck.CommandText = """
                 SELECT COUNT(*) FROM dbo.Trips
-                WHERE route_id = @routeId AND trip_status = 'Scheduled';
+                WHERE route_id = @routeId AND trip_status IN ('Scheduled', 'Boarding', 'Started', 'Delayed');
                 """;
             routeTripCheck.Parameters.Add("@routeId", SqlDbType.BigInt).Value = assignment.RouteId;
             if (Convert.ToInt32(await routeTripCheck.ExecuteScalarAsync(cancellationToken)) > 0)
@@ -142,7 +142,7 @@ public sealed partial class MobileBookingService
             command.Transaction = transaction;
             command.CommandText = """
                 SELECT t.trip_status, b.seat_capacity,
-                       (SELECT COUNT(*) FROM dbo.TripSeats ts WHERE ts.trip_id = t.trip_id AND ts.seat_status = 'Available') AS seats_available,
+                       (SELECT COUNT(*) FROM dbo.TripSeats ts WHERE ts.trip_id = t.trip_id AND ts.seat_status <> 'Booked') AS seats_unsold,
                        t.route_id
                 FROM dbo.Trips t WITH (UPDLOCK)
                 INNER JOIN dbo.Buses b ON b.bus_id = t.bus_id
@@ -152,7 +152,7 @@ public sealed partial class MobileBookingService
             command.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
 
             string? status;
-            int seatsAvailable;
+            int seatsUnsold;
             long tripRouteId;
             await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
             {
@@ -161,18 +161,18 @@ public sealed partial class MobileBookingService
                     throw new BookingNotFoundException("That trip was not found for this driver.");
                 }
                 status = reader.GetString(0);
-                seatsAvailable = reader.GetInt32(2);
+                seatsUnsold = reader.GetInt32(2);
                 tripRouteId = reader.GetInt64(3);
             }
 
-            if (status == "Cancelled")
+            if (status is "Cancelled" or "Completed" or "Archived")
             {
-                throw new BookingConflictException("This trip is already cancelled.");
+                throw new BookingConflictException($"This trip is already {status.ToLowerInvariant()}.");
             }
 
-            if (seatsAvailable > 0)
+            if (seatsUnsold > 0)
             {
-                throw new BookingConflictException($"You can only delete this trip after ALL seats are sold. Currently, {seatsAvailable} seats are still available.");
+                throw new BookingConflictException($"You can only delete this trip after ALL seats/tickets are sold. Currently, {seatsUnsold} seat(s) are not sold yet.");
             }
 
             await using var update = connection.CreateCommand();

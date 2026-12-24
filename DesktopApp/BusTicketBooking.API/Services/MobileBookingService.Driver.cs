@@ -32,7 +32,7 @@ public sealed partial class MobileBookingService
             INNER JOIN dbo.Buses b ON b.bus_id = t.bus_id
             INNER JOIN dbo.BusLevels bl ON bl.bus_level_id = b.bus_level_id
             INNER JOIN dbo.DriverAssignments da ON da.driver_id = t.driver_id AND da.bus_id = t.bus_id AND da.route_id = t.route_id
-            WHERE t.driver_id = @driverId AND t.trip_status <> 'Cancelled'
+            WHERE t.driver_id = @driverId AND t.trip_status IN ('Scheduled', 'Boarding', 'Started', 'Delayed')
             ORDER BY t.departure_time;
             """;
         command.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
@@ -157,19 +157,19 @@ public sealed partial class MobileBookingService
             SELECT u.full_name, u.phone_number,
                    CAST(ts.seat_number AS varchar(10)) AS seat_numbers,
                    tk.ticket_number,
-                   CASE WHEN tk.ticket_status = 'Used' THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS is_boarded,
+                   CASE WHEN tk.ticket_status IN ('Used', 'Scanned') THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS is_boarded,
                    (
                        SELECT COUNT(*) FROM dbo.BookingSeats bs3
                        INNER JOIN dbo.Bookings b3 ON b3.booking_id = bs3.booking_id
                        INNER JOIN dbo.Tickets tk3 ON tk3.booking_seat_id = bs3.booking_seat_id
-                       WHERE b3.trip_id = @tripId AND b3.passenger_id = u.user_id AND tk3.ticket_status IN ('Issued', 'Used')
+                       WHERE b3.trip_id = @tripId AND b3.passenger_id = u.user_id AND tk3.ticket_status IN ('Issued', 'Used', 'Scanned')
                    ) AS total_seats
             FROM dbo.Tickets tk
             INNER JOIN dbo.BookingSeats bs ON bs.booking_seat_id = tk.booking_seat_id
             INNER JOIN dbo.TripSeats ts ON ts.trip_seat_id = bs.trip_seat_id
             INNER JOIN dbo.Bookings bk ON bk.booking_id = bs.booking_id
             INNER JOIN dbo.Users u ON u.user_id = bk.passenger_id
-            WHERE bk.trip_id = @tripId AND tk.ticket_status IN ('Issued', 'Used')
+            WHERE bk.trip_id = @tripId AND tk.ticket_status IN ('Issued', 'Used', 'Scanned')
             ORDER BY tk.issued_at;
             """;
         command.Parameters.Add("@tripId", SqlDbType.BigInt).Value = tripId;

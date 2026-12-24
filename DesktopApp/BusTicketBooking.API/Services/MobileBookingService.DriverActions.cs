@@ -28,11 +28,12 @@ public sealed partial class MobileBookingService
             cmd.Transaction = transaction;
             cmd.CommandText = """
                 SELECT tk.ticket_id, tk.ticket_number, tk.ticket_status, u.full_name,
-                       ts.seat_number, bk.trip_id
+                       ts.seat_number, bk.trip_id, bk.booking_status, tr.trip_status
                 FROM dbo.Tickets tk WITH (UPDLOCK)
                 INNER JOIN dbo.BookingSeats bs ON bs.booking_seat_id = tk.booking_seat_id
                 INNER JOIN dbo.TripSeats ts ON ts.trip_seat_id = bs.trip_seat_id
                 INNER JOIN dbo.Bookings bk ON bk.booking_id = bs.booking_id
+                INNER JOIN dbo.Trips tr ON tr.trip_id = bk.trip_id
                 INNER JOIN dbo.Users u ON u.user_id = bk.passenger_id
                 WHERE tk.ticket_number = @code OR CAST(tk.qr_code_token AS varchar(36)) = @code;
                 """;
@@ -44,12 +45,14 @@ public sealed partial class MobileBookingService
             string passengerName;
             int? seatNumber;
             long ticketTripId;
+            string bookingStatus;
+            string tripStatus;
 
             await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken))
             {
                 if (!await reader.ReadAsync(cancellationToken))
                 {
-                    return new TicketVerificationResponse(false, "INVALID", "Ticket code is invalid, cancelled, or not found.", ticketCode);
+                    return new TicketVerificationResponse(false, "INVALID", "Ticket ID not found. Make sure it matches a valid issued ticket.", ticketCode);
                 }
 
                 ticketId = reader.GetInt64(0);
@@ -58,6 +61,8 @@ public sealed partial class MobileBookingService
                 passengerName = reader.GetString(3);
                 seatNumber = int.TryParse(reader.GetString(4), out var parsedSeat) ? parsedSeat : null;
                 ticketTripId = reader.GetInt64(5);
+                bookingStatus = reader.GetString(6);
+                tripStatus = reader.GetString(7);
             }
 
             if (long.TryParse(request.TripId, out var requestedTripId) && requestedTripId != ticketTripId)
@@ -73,24 +78,27 @@ public sealed partial class MobileBookingService
             }
 
             if (string.Equals(ticketStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(ticketStatus, "Expired", StringComparison.OrdinalIgnoreCase))
+                string.Equals(ticketStatus, "Expired", StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(bookingStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tripStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
             {
                 return new TicketVerificationResponse(
                     false,
                     "INVALID",
-                    "Ticket code is invalid, cancelled, or not found.",
+                    "Ticket code is invalid, unpaid, or cancelled.",
                     ticketNumber,
                     passengerName,
                     seatNumber,
                     ticketTripId.ToString());
             }
 
-            if (string.Equals(ticketStatus, "Used", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(ticketStatus, "Used", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(ticketStatus, "Scanned", StringComparison.OrdinalIgnoreCase))
             {
                 return new TicketVerificationResponse(
                     false,
                     "ALREADY_BOARDED",
-                    "This ticket was already scanned and marked as boarded.",
+                    "This ticket has already been scanned! Passenger cannot enter again with the same Ticket ID.",
                     ticketNumber,
                     passengerName,
                     seatNumber,
@@ -102,7 +110,7 @@ public sealed partial class MobileBookingService
             updateCmd.Transaction = transaction;
             updateCmd.CommandText = """
                 UPDATE dbo.Tickets
-                SET ticket_status = 'Used', used_at = COALESCE(used_at, SYSUTCDATETIME())
+                SET ticket_status = 'Scanned', used_at = COALESCE(used_at, SYSUTCDATETIME())
                 WHERE ticket_id = @ticketId;
 
                 IF NOT EXISTS (SELECT 1 FROM dbo.TicketScans WHERE ticket_id = @ticketId AND scan_result = 'Valid')
@@ -117,7 +125,7 @@ public sealed partial class MobileBookingService
             return new TicketVerificationResponse(
                 true,
                 "VALID",
-                "Ticket verified! Passenger marked as boarded.",
+                "Ticket is valid! Ticket status is now Scanned. Passenger can enter.",
                 ticketNumber,
                 passengerName,
                 seatNumber,

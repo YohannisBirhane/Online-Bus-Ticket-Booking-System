@@ -106,6 +106,48 @@ public sealed class MobilePassengerController(
             "Could not process simulated payment.");
     }
 
+    [HttpGet("api/passenger/payment-methods")]
+    [Authorize(Roles = UserRoles.Passenger)]
+    public Task<IActionResult> GetPaymentMethods(CancellationToken cancellationToken) =>
+        this.ExecuteMobileAsync(
+            async () => Ok(await bookingService.GetPassengerPaymentMethodsAsync(cancellationToken)),
+            logger,
+            "Could not load payment methods.");
+
+    [HttpPost("api/passenger/payments/chapa/initialize")]
+    [Authorize(Roles = UserRoles.Passenger)]
+    public Task<IActionResult> InitializeChapaPayment(
+        [FromBody] InitializeChapaPaymentRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!MobileControllerHelpers.TryGetUserId(User, out var userId))
+        {
+            return Task.FromResult(this.UnauthorizedSession());
+        }
+
+        return this.ExecuteMobileAsync(
+            async () => Ok(await bookingService.InitializeChapaPaymentAsync(userId, request.ReservationIds, request.PaymentMethod, cancellationToken)),
+            logger,
+            "Could not start Chapa payment.");
+    }
+
+    [HttpPost("api/passenger/payments/chapa/verify")]
+    [Authorize(Roles = UserRoles.Passenger)]
+    public Task<IActionResult> VerifyChapaPayment(
+        [FromBody] VerifyChapaPaymentRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!MobileControllerHelpers.TryGetUserId(User, out var userId))
+        {
+            return Task.FromResult(this.UnauthorizedSession());
+        }
+
+        return this.ExecuteMobileAsync(
+            async () => Ok(await bookingService.VerifyChapaPaymentAsync(userId, request.TxRef, cancellationToken)),
+            logger,
+            "Could not verify Chapa payment.");
+    }
+
     [HttpGet("api/passenger/tickets")]
     [Authorize(Roles = UserRoles.Passenger)]
     public Task<IActionResult> GetTickets(CancellationToken cancellationToken)

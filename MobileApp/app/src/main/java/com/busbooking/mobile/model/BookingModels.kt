@@ -167,6 +167,8 @@ data class CreateTripRequest(
 data class PassengerTrip(
     @SerializedName("tripId")
     val tripId: String,
+    @SerializedName("routeId")
+    val routeId: Long = 0,
     @SerializedName("origin")
     val origin: String,
     @SerializedName("destination")
@@ -286,6 +288,40 @@ data class BatchSimulatePaymentRequest(
     val succeeded: Boolean
 )
 
+data class PaymentMethodOptionResponse(
+    @SerializedName("code")
+    val code: String,
+    @SerializedName("label")
+    val label: String,
+    @SerializedName("description")
+    val description: String
+)
+
+data class InitializeChapaPaymentRequest(
+    @SerializedName("reservationIds")
+    val reservationIds: List<String>,
+    @SerializedName("paymentMethod")
+    val paymentMethod: String? = null
+)
+
+data class InitializeChapaPaymentResponse(
+    @SerializedName("txRef")
+    val txRef: String,
+    @SerializedName("checkoutUrl")
+    val checkoutUrl: String,
+    @SerializedName("returnUrlPrefix")
+    val returnUrlPrefix: String,
+    @SerializedName("totalAmount")
+    val totalAmount: Double,
+    @SerializedName("expiresAt")
+    val expiresAt: String
+)
+
+data class VerifyChapaPaymentRequest(
+    @SerializedName("txRef")
+    val txRef: String
+)
+
 data class PassengerTicketResponse(
     @SerializedName("ticketId")
     val ticketId: String,
@@ -314,7 +350,11 @@ data class PassengerTicketResponse(
     @SerializedName("departureTime")
     val departureTime: String,
     @SerializedName("ticketStatus")
-    val ticketStatus: String
+    val ticketStatus: String,
+    @SerializedName("refundFeePercent")
+    val refundFeePercent: Double = 0.0,
+    @SerializedName("allowRefunds")
+    val allowRefunds: Boolean = true
 )
 
 data class RouteOptionResponse(

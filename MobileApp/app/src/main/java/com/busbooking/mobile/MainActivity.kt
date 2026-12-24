@@ -35,6 +35,11 @@ class MainActivity : BaseNetworkActivity() {
                     finish()
                     return
                 }
+                "ticket officer" -> {
+                    startActivity(Intent(this, TicketOfficerDashboardActivity::class.java))
+                    finish()
+                    return
+                }
             }
         }
 

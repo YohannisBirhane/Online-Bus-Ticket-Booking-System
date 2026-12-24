@@ -51,6 +51,7 @@ public sealed partial class DesktopDataService
         {
             "valid" or "issued" => "Issued",
             "boarded" or "used" => "Used",
+            "scanned" => "Scanned",
             "cancelled" => "Cancelled",
             "expired" => "Expired",
             _ => string.Empty

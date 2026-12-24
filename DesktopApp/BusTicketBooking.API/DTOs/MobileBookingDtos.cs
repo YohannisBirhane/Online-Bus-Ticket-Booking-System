@@ -118,6 +118,7 @@ public sealed record UpdateTripStatusMobileRequest(
 
 public sealed record PassengerTripResponse(
     string TripId,
+    long RouteId,
     string Origin,
     string Destination,
     string BusName,
@@ -159,6 +160,25 @@ public sealed record BatchSimulatePaymentRequest(
     IReadOnlyList<string> ReservationIds,
     bool Succeeded);
 
+public sealed record PaymentMethodOptionResponse(
+    string Code,
+    string Label,
+    string Description);
+
+public sealed record InitializeChapaPaymentRequest(
+    IReadOnlyList<string> ReservationIds,
+    string? PaymentMethod = null);
+
+public sealed record InitializeChapaPaymentResponse(
+    string TxRef,
+    string CheckoutUrl,
+    string ReturnUrlPrefix,
+    decimal TotalAmount,
+    DateTimeOffset ExpiresAt);
+
+public sealed record VerifyChapaPaymentRequest(
+    string TxRef);
+
 public sealed record PassengerTicketResponse(
     string TicketId,
     string TicketNumber,
@@ -173,7 +193,9 @@ public sealed record PassengerTicketResponse(
     decimal TotalAmount,
     DateTimeOffset IssuedAt,
     DateTimeOffset DepartureTime,
-    string TicketStatus);
+    string TicketStatus,
+    decimal RefundFeePercent = 0m,
+    bool AllowRefunds = true);
 
 public sealed record RouteOptionResponse(
     long RouteId,

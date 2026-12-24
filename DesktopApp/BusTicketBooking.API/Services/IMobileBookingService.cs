@@ -14,6 +14,9 @@ public interface IMobileBookingService
     Task<BatchReservationResponse> ReserveSeatsBatchAsync(Guid passengerId, long tripId, IReadOnlyList<int> seatNumbers, CancellationToken cancellationToken);
     Task<ReservationResponse> SimulatePaymentAsync(Guid passengerId, long bookingId, bool succeeded, CancellationToken cancellationToken);
     Task<BatchReservationResponse> SimulatePaymentBatchAsync(Guid passengerId, IReadOnlyList<string> reservationIds, bool succeeded, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PaymentMethodOptionResponse>> GetPassengerPaymentMethodsAsync(CancellationToken cancellationToken);
+    Task<InitializeChapaPaymentResponse> InitializeChapaPaymentAsync(Guid passengerId, IReadOnlyList<string> reservationIds, string? paymentMethod, CancellationToken cancellationToken);
+    Task<BatchReservationResponse> VerifyChapaPaymentAsync(Guid passengerId, string txRef, CancellationToken cancellationToken);
     Task<IReadOnlyList<PassengerTicketResponse>> GetPassengerTicketsAsync(Guid passengerId, CancellationToken cancellationToken);
     Task DeletePassengerTicketAsync(Guid passengerId, long ticketId, CancellationToken cancellationToken);
     Task<ProfileResponse> GetUserProfileAsync(Guid userId, CancellationToken cancellationToken);

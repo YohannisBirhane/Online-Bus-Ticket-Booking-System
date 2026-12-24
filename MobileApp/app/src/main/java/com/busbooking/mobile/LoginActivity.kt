@@ -103,6 +103,12 @@ class LoginActivity : BaseNetworkActivity() {
                             startActivity(intent)
                             finish()
                         }
+                        "ticket officer" -> {
+                            val intent = Intent(this@LoginActivity, TicketOfficerDashboardActivity::class.java)
+                            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                            startActivity(intent)
+                            finish()
+                        }
                         else -> {
                             AuthSessionStore.clear(applicationContext)
                             Snackbar.make(

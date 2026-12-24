@@ -39,6 +39,12 @@ public sealed partial class DesktopDataService
                 trip.BusId == bus.BusId && trip.DepartureTime < arrival && trip.ExpectedArrival > departure,
                 cancellationToken))
             return Failure<TripRecordDto>(StatusCodes.Status409Conflict, "The bus already has a trip during that time.");
+        if (tripStatus is "Scheduled" or "Boarding" or "Started" or "Delayed" &&
+            await context.Trips.AnyAsync(trip =>
+                trip.DriverId == driver.DriverId &&
+                (trip.TripStatus == "Scheduled" || trip.TripStatus == "Boarding" || trip.TripStatus == "Started" || trip.TripStatus == "Delayed"),
+                cancellationToken))
+            return Failure<TripRecordDto>(StatusCodes.Status409Conflict, "One driver can only have 1 active trip at a time.");
 
         var assignment = await context.DriverAssignments.FirstOrDefaultAsync(
             item => item.BusId == bus.BusId || item.DriverId == driver.DriverId,

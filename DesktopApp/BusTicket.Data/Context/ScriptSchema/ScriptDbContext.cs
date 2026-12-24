@@ -290,7 +290,7 @@ public partial class ScriptDbContext : DbContext
             entity.ToTable("Tickets", table =>
                 table.HasCheckConstraint(
                     "CK_Tickets_Status",
-                    "[ticket_status] IN ('Issued', 'Used', 'Cancelled', 'Expired')"));
+                    "[ticket_status] IN ('Issued', 'Used', 'Scanned', 'Cancelled', 'Expired')"));
             entity.Property(e => e.IssuedAt).HasDefaultValueSql("(sysutcdatetime())");
             entity.Property(e => e.QrCodeToken).HasDefaultValueSql("(newid())");
             entity.Property(e => e.TicketStatus).HasDefaultValue("Issued");

@@ -23,7 +23,7 @@ public sealed partial class MobileBookingService
                    dl.queue_position, dl.status,
                    CASE WHEN EXISTS (
                        SELECT 1 FROM dbo.Trips t
-                       WHERE t.driver_id = dl.driver_id AND t.trip_status = 'Scheduled'
+                       WHERE t.driver_id = dl.driver_id AND t.trip_status IN ('Scheduled', 'Boarding', 'Started', 'Delayed')
                    ) THEN 1 ELSE 0 END AS has_active_trip,
                    dl.entered_at
             FROM dbo.DriverLineups dl

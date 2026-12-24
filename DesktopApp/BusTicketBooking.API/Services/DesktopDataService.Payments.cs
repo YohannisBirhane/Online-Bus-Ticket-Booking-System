@@ -120,8 +120,9 @@ public sealed partial class DesktopDataService
                 return Failure<PaymentRecordDto>(StatusCodes.Status403Forbidden, "Refund processing is currently disabled by system settings.");
         }
         if (await context.Tickets.AnyAsync(ticket =>
-                ticket.BookingSeat.BookingId == payment.BookingId && ticket.TicketStatus == "Used", cancellationToken))
-            return Failure<PaymentRecordDto>(StatusCodes.Status409Conflict, "A booking with used tickets cannot be refunded.");
+                ticket.BookingSeat.BookingId == payment.BookingId &&
+                (ticket.TicketStatus == "Used" || ticket.TicketStatus == "Scanned"), cancellationToken))
+            return Failure<PaymentRecordDto>(StatusCodes.Status409Conflict, "A booking with scanned or used tickets cannot be refunded.");
         payment.PaymentStatus = "Refunded";
         payment.Booking.BookingStatus = "Cancelled";
         foreach (var seat in payment.Booking.BookingSeats)
