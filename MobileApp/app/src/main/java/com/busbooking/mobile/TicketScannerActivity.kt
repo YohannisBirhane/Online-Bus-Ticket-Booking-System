@@ -178,15 +178,28 @@ class TicketScannerActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             if (token.isNotBlank()) {
-                repository.verifyTicket(token, cleanTicketCode, tripId)
+                val isTicketOfficer = session?.role.equals("Ticket Officer", ignoreCase = true)
+                val result = if (isTicketOfficer) {
+                    repository.verifyOfficerTicket(token, cleanTicketCode, tripId)
+                } else {
+                    repository.verifyTicket(token, cleanTicketCode, tripId)
+                }
+                result
                     .onSuccess { response ->
                         verifyProgress.visibility = View.GONE
                         showVerificationModal(response)
                     }
-                    .onFailure {
+                    .onFailure { error ->
                         verifyProgress.visibility = View.GONE
-                        val fallbackResponse = evaluateLocalManifest(cleanTicketCode)
-                        showVerificationModal(fallbackResponse)
+                        showVerificationModal(
+                            TicketVerificationResponse(
+                                valid = false,
+                                status = STATUS_INVALID,
+                                message = error.localizedMessage ?: getString(R.string.msg_invalid_ticket),
+                                ticketNumber = cleanTicketCode,
+                                alreadyBoarded = false
+                            )
+                        )
                     }
             } else {
                 verifyProgress.visibility = View.GONE
@@ -268,15 +281,16 @@ class TicketScannerActivity : AppCompatActivity() {
         when (response.status) {
             STATUS_VALID -> {
                 ivResultIcon.setImageResource(R.drawable.ic_check_circle)
-                tvResultTitle.text = getString(R.string.title_valid_ticket)
+                tvResultTitle.text = "Valid Ticket — Marked Scanned"
                 tvResultTitle.setTextColor(ContextCompat.getColor(this, R.color.brand_teal))
                 tvResultMessage.text = response.message
                 btnConfirmBoarding.visibility = View.VISIBLE
+                btnConfirmBoarding.text = "Done (Status: Scanned)"
                 btnCloseModal.text = getString(R.string.action_scan_next)
             }
             STATUS_ALREADY_BOARDED -> {
                 ivResultIcon.setImageResource(R.drawable.ic_warning_circle)
-                tvResultTitle.text = getString(R.string.title_already_boarded)
+                tvResultTitle.text = "Already Scanned — Entry Denied"
                 tvResultTitle.setTextColor(ContextCompat.getColor(this, R.color.brand_coral))
                 tvResultMessage.text = response.message
                 btnConfirmBoarding.visibility = View.GONE
@@ -285,10 +299,10 @@ class TicketScannerActivity : AppCompatActivity() {
             else -> {
                 ivResultIcon.setImageResource(R.drawable.ic_error_circle)
                 tvResultTitle.text = getString(R.string.title_invalid_ticket)
-                tvResultTitle.setTextColor(ContextCompat.getColor(this, R.color.ink))
+                tvResultTitle.setTextColor(ContextCompat.getColor(this, R.color.danger_red))
                 tvResultMessage.text = response.message
                 btnConfirmBoarding.visibility = View.GONE
-                btnCloseModal.text = getString(R.string.already_have_account)
+                btnCloseModal.text = getString(R.string.action_scan_next)
             }
         }
 
