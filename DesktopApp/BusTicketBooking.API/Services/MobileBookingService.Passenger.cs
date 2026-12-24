@@ -15,7 +15,7 @@ public sealed partial class MobileBookingService
         var trips = new List<PassengerTripResponse>();
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT t.trip_id, r.origin, r.destination, COALESCE(b.bus_name, 'Bus ' + b.plate_number), bl.level_name,
+            SELECT t.trip_id, t.route_id, r.origin, r.destination, COALESCE(b.bus_name, 'Bus ' + b.plate_number), bl.level_name,
                    b.seat_capacity, t.departure_time, t.expected_arrival, da.price_per_seat,
                    (
                        SELECT COUNT(*) FROM dbo.TripSeats ts
@@ -40,23 +40,24 @@ public sealed partial class MobileBookingService
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            var occupiedStr = reader.GetString(10);
+            var occupiedStr = reader.GetString(11);
             trips.Add(new PassengerTripResponse(
                 reader.GetInt64(0).ToString(),
-                reader.GetString(1),
+                reader.GetInt64(1),
                 reader.GetString(2),
                 reader.GetString(3),
                 reader.GetString(4),
-                reader.GetInt32(5),
-                new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(6), DateTimeKind.Utc)),
+                reader.GetString(5),
+                reader.GetInt32(6),
                 new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(7), DateTimeKind.Utc)),
-                reader.GetDecimal(8),
-                reader.GetInt32(9),
+                new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(8), DateTimeKind.Utc)),
+                reader.GetDecimal(9),
+                reader.GetInt32(10),
                 string.IsNullOrEmpty(occupiedStr)
                     ? Array.Empty<int>()
                     : occupiedStr.Split(',').Select(int.Parse).ToArray(),
-                reader.GetString(11),
-                reader.GetString(12)));
+                reader.GetString(12),
+                reader.GetString(13)));
         }
 
         return trips;
@@ -78,7 +79,10 @@ public sealed partial class MobileBookingService
         IReadOnlyList<int> seatNumbers,
         CancellationToken cancellationToken)
     {
-        if (seatNumbers == null || seatNumbers.Count == 0)
+        var distinctSeats = seatNumbers?
+            .Distinct()
+            .ToList() ?? [];
+        if (distinctSeats.Count == 0)
         {
             throw new ArgumentException("Select at least one seat.");
         }
@@ -118,7 +122,7 @@ public sealed partial class MobileBookingService
 
             var tripSeatIds = new List<(long TripSeatId, int SeatNumber)>();
 
-            foreach (var seatNumber in seatNumbers)
+            foreach (var seatNumber in distinctSeats)
             {
                 await using var seatCommand = connection.CreateCommand();
                 seatCommand.Transaction = transaction;
@@ -165,7 +169,7 @@ public sealed partial class MobileBookingService
             }
 
             var bookingRef = $"BK-{Guid.NewGuid():N}".Substring(0, 12).ToUpperInvariant();
-            var totalAmount = pricePerSeat * seatNumbers.Count;
+            var totalAmount = pricePerSeat * distinctSeats.Count;
 
             await using var insertBooking = connection.CreateCommand();
             insertBooking.Transaction = transaction;
@@ -198,7 +202,7 @@ public sealed partial class MobileBookingService
 
             await transaction.CommitAsync(cancellationToken);
 
-            var reservations = seatNumbers.Select(s => new ReservationResponse(
+            var reservations = distinctSeats.Select(s => new ReservationResponse(
                 bookingId.ToString(),
                 tripId.ToString(),
                 s,
