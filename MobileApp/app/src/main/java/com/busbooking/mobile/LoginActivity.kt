@@ -36,6 +36,14 @@ class LoginActivity : BaseNetworkActivity() {
             signIn()
         }
 
+        findViewById<MaterialButton>(R.id.btnForgotPassword).setOnClickListener {
+            val email = findViewById<TextInputEditText>(R.id.etLoginEmail).text?.toString()?.trim().orEmpty()
+            val intent = Intent(this, ForgotPasswordActivity::class.java).apply {
+                if (email.isNotEmpty()) putExtra(ForgotPasswordActivity.EXTRA_EMAIL, email)
+            }
+            startActivity(intent)
+        }
+
         findViewById<MaterialButton>(R.id.btnOpenSignUp).setOnClickListener {
             startActivity(Intent(this, SignUpActivity::class.java))
         }
