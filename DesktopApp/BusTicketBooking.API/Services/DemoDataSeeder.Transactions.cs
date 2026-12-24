@@ -28,11 +28,8 @@ public sealed partial class DemoDataSeeder
             scheduledTrips.Add(await EnsureTripWithSeatsAsync(routes[i].RouteId, buses[i].BusId, drivers[i].DriverId, admin.UserId, buses[i].SeatCapacity, dep, arr, "Scheduled", ct));
         }
 
-        // Additional upcoming scheduled trips on popular routes + Completed/Delayed trips for history.
-        scheduledTrips.Add(await EnsureTripWithSeatsAsync(routes[0].RouteId, buses[0].BusId, drivers[0].DriverId, admin.UserId, buses[0].SeatCapacity, now.AddDays(1).AddHours(2), now.AddDays(1).AddHours(5), "Scheduled", ct));
-        scheduledTrips.Add(await EnsureTripWithSeatsAsync(routes[2].RouteId, buses[2].BusId, drivers[2].DriverId, admin.UserId, buses[2].SeatCapacity, now.AddDays(1).AddHours(6), now.AddDays(1).AddHours(15), "Scheduled", ct));
+        // Historical Completed trip on a non-conflicting past date (keeps 1 active trip per driver).
         var completedTrip = await EnsureTripWithSeatsAsync(routes[4].RouteId, buses[4].BusId, drivers[4].DriverId, admin.UserId, buses[4].SeatCapacity, now.AddDays(-2), now.AddDays(-2).AddHours(2), "Completed", ct);
-        var delayedTrip = await EnsureTripWithSeatsAsync(routes[1].RouteId, buses[1].BusId, drivers[1].DriverId, admin.UserId, buses[1].SeatCapacity, now.AddHours(1), now.AddHours(4), "Delayed", ct);
 
         await EnsureBookedTicketAsync("BK-DEMO-001", "TKT-DEMO-1001", "TXN-DEMO-1001", scheduledTrips[0], passengers[0].UserId, officers[0].UserId, 1, fares[0], "Cash", "Successful", "Issued", ct);
         await EnsureBookedTicketAsync("BK-DEMO-002", "TKT-DEMO-1002", "TXN-DEMO-1002", scheduledTrips[0], passengers[1].UserId, null, 2, fares[0], "Telebirr", "Successful", "Issued", ct);
@@ -40,7 +37,7 @@ public sealed partial class DemoDataSeeder
         await EnsureBookedTicketAsync("BK-DEMO-004", "TKT-DEMO-1004", "TXN-DEMO-1004", scheduledTrips[2], passengers[3].UserId, null, 1, fares[2], "Chapa", "Successful", "Issued", ct);
         await EnsureBookedTicketAsync("BK-DEMO-005", "TKT-DEMO-1005", "TXN-DEMO-1005", scheduledTrips[3], passengers[4].UserId, officers[1].UserId, 4, fares[3], "Card", "Successful", "Issued", ct);
         await EnsureBookedTicketAsync("BK-DEMO-006", "TKT-DEMO-1006", "TXN-DEMO-1006", scheduledTrips[4], passengers[5].UserId, officers[0].UserId, 2, fares[4], "Telebirr", "Successful", "Issued", ct);
-        await EnsureBookedTicketAsync("BK-DEMO-007", "TKT-DEMO-1007", "TXN-DEMO-1007", completedTrip, passengers[0].UserId, officers[1].UserId, 5, fares[4], "Cash", "Successful", "Used", ct);
+        await EnsureBookedTicketAsync("BK-DEMO-007", "TKT-DEMO-1007", "TXN-DEMO-1007", completedTrip, passengers[0].UserId, officers[1].UserId, 5, fares[4], "Cash", "Successful", "Scanned", ct);
         await EnsureBookedTicketAsync("BK-DEMO-008", "TKT-DEMO-1008", "TXN-DEMO-1008", scheduledTrips[5], passengers[1].UserId, null, 6, fares[5], "Chapa", "Refunded", "Cancelled", ct);
         await EnsurePendingPaymentBookingAsync("BK-DEMO-009", "TXN-DEMO-1009", scheduledTrips[0], passengers[2].UserId, 7, fares[0], "Chapa", "Pending", ct);
         await EnsurePendingPaymentBookingAsync("BK-DEMO-010", "TXN-DEMO-1010", scheduledTrips[3], passengers[3].UserId, 8, fares[3], "Telebirr", "Failed", ct);
@@ -48,7 +45,7 @@ public sealed partial class DemoDataSeeder
         await EnsureNotificationAsync(passengers[0].UserId, "Upcoming Addis to Debre Berhan Trip", "Your bus Selam Sky Coach 01 (ET-AA-3011) departs in a few hours. Keep Ticket TKT-DEMO-1001 ready.", "TripReminder", scheduledTrips[0].TripId, ct);
         await EnsureNotificationAsync(passengers[1].UserId, "Payment Confirmed via Telebirr", "ETB 260.00 payment received for Seat 2. Ticket TKT-DEMO-1002 is active.", "PaymentConfirmed", scheduledTrips[0].TripId, ct);
         await EnsureNotificationAsync(driverUsers[0].UserId, "New Scheduled Departure Assigned", "You are assigned to Addis Ababa - Debre Berhan Express on Selam Sky Coach 01.", "TripAssignment", scheduledTrips[0].TripId, ct);
-        await EnsureNotificationAsync(driverUsers[1].UserId, "Trip Status Marked Delayed", "Debre Berhan - Addis Ababa Express has a delay notice recorded.", "TripDelay", delayedTrip.TripId, ct);
+        await EnsureNotificationAsync(driverUsers[1].UserId, "Debre Berhan Trip Reminder", "Your upcoming Debre Berhan - Addis Ababa Express departure is scheduled on Selam Sky Coach 02.", "TripReminder", scheduledTrips[1].TripId, ct);
 
         await EnsureFeedbackAsync(passengers[0].UserId, driverUsers[0].UserId, "Driver", "Passenger", scheduledTrips[0].TripId, 5, "Smooth & Punctual Ride", "Clean luxury coach and very polite driver.", ct);
         await EnsureFeedbackAsync(passengers[2].UserId, admin.UserId, "Admin", "Passenger", scheduledTrips[1].TripId, 4, "Easy Mobile Booking", "Seat picker and ticket QR worked quickly.", ct);
