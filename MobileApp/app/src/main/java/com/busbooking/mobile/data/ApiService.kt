@@ -1,5 +1,6 @@
 package com.busbooking.mobile.data
 
+import com.busbooking.mobile.model.BasicApiResponse
 import com.busbooking.mobile.model.BatchReservationResponse
 import com.busbooking.mobile.model.BatchSimulatePaymentRequest
 import com.busbooking.mobile.model.ChangePasswordRequest
@@ -9,6 +10,7 @@ import com.busbooking.mobile.model.DriverDashboard
 import com.busbooking.mobile.model.DriverTrip
 import com.busbooking.mobile.model.FeedbackBoardResponse
 import com.busbooking.mobile.model.FeedbackItemResponse
+import com.busbooking.mobile.model.ForgotPasswordRequest
 import com.busbooking.mobile.model.LineupManagerDashboardResponse
 import com.busbooking.mobile.model.LoginRequest
 import com.busbooking.mobile.model.LoginResponse
@@ -21,6 +23,7 @@ import com.busbooking.mobile.model.ProfileUpdateRequest
 import com.busbooking.mobile.model.ReservationResponse
 import com.busbooking.mobile.model.ReserveSeatRequest
 import com.busbooking.mobile.model.ReserveSeatsBatchRequest
+import com.busbooking.mobile.model.ResetPasswordWithCodeRequest
 import com.busbooking.mobile.model.RouteOptionResponse
 import com.busbooking.mobile.model.SendFeedbackRequest
 import com.busbooking.mobile.model.SignUpResponse
@@ -49,6 +52,12 @@ interface ApiService {
 
     @POST("api/auth/login")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
+
+    @POST("api/auth/forgot-password")
+    suspend fun forgotPassword(@Body request: ForgotPasswordRequest): Response<BasicApiResponse>
+
+    @POST("api/auth/reset-password")
+    suspend fun resetPasswordWithCode(@Body request: ResetPasswordWithCodeRequest): Response<BasicApiResponse>
 
     @GET("api/routes")
     suspend fun getRoutes(
@@ -201,7 +210,7 @@ interface ApiService {
     ): Response<Unit>
 
     companion object {
-        private const val BASE_URL = "http://127.0.0.1:5000/"
+        private const val BASE_URL = "http://127.0.0.1:5014/"
 
         fun create(): ApiService {
             val okHttpClient = OkHttpClient.Builder()

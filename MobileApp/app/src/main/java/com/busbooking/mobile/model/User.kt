@@ -51,3 +51,26 @@ data class LoginResponse(
 ) {
     val roleName: String? get() = role
 }
+
+data class ForgotPasswordRequest(
+    @SerializedName("email")
+    val email: String
+)
+
+data class ResetPasswordWithCodeRequest(
+    @SerializedName("email")
+    val email: String,
+    @SerializedName("code")
+    val code: String,
+    @SerializedName("newPassword")
+    val newPassword: String,
+    @SerializedName("confirmNewPassword")
+    val confirmNewPassword: String
+)
+
+data class BasicApiResponse(
+    @SerializedName("success")
+    val success: Boolean,
+    @SerializedName("message")
+    val message: String
+)

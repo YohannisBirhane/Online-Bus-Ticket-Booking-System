@@ -1,8 +1,11 @@
 package com.busbooking.mobile.data
 
+import com.busbooking.mobile.model.BasicApiResponse
+import com.busbooking.mobile.model.ForgotPasswordRequest
 import com.busbooking.mobile.model.LoginRequest
 import com.busbooking.mobile.model.LoginResponse
 import com.busbooking.mobile.model.PassengerSignUpRequest
+import com.busbooking.mobile.model.ResetPasswordWithCodeRequest
 import com.busbooking.mobile.model.SignUpResponse
 import com.busbooking.mobile.security.SecurityUtils
 import com.google.gson.Gson
@@ -55,6 +58,52 @@ class UserRepository(private val apiService: ApiService = ApiService.create()) {
         }
     }
 
+    suspend fun requestPasswordReset(email: String): Result<BasicApiResponse> {
+        val cleanEmail = SecurityUtils.sanitizeInput(email)
+        return withContext(Dispatchers.IO) {
+            try {
+                val response = apiService.forgotPassword(ForgotPasswordRequest(cleanEmail))
+                val body = response.body()
+                if (response.isSuccessful && body != null && body.success) {
+                    Result.success(body)
+                } else {
+                    Result.failure(apiFailure(response, body?.message, "Could not send reset code"))
+                }
+            } catch (e: IOException) {
+                Result.failure(connectionFailure(e))
+            } catch (e: JsonParseException) {
+                Result.failure(IllegalStateException("The password reset API returned an invalid response.", e))
+            }
+        }
+    }
+
+    suspend fun resetPasswordWithCode(
+        email: String,
+        code: String,
+        newPassword: String,
+        confirmPassword: String
+    ): Result<BasicApiResponse> {
+        val cleanEmail = SecurityUtils.sanitizeInput(email)
+        val cleanCode = SecurityUtils.sanitizeInput(code)
+        return withContext(Dispatchers.IO) {
+            try {
+                val response = apiService.resetPasswordWithCode(
+                    ResetPasswordWithCodeRequest(cleanEmail, cleanCode, newPassword, confirmPassword)
+                )
+                val body = response.body()
+                if (response.isSuccessful && body != null && body.success) {
+                    Result.success(body)
+                } else {
+                    Result.failure(apiFailure(response, body?.message, "Could not reset password"))
+                }
+            } catch (e: IOException) {
+                Result.failure(connectionFailure(e))
+            } catch (e: JsonParseException) {
+                Result.failure(IllegalStateException("The password reset API returned an invalid response.", e))
+            }
+        }
+    }
+
     private fun apiFailure(
         response: Response<*>,
         bodyMessage: String?,
@@ -75,7 +124,7 @@ class UserRepository(private val apiService: ApiService = ApiService.create()) {
     }
 
     private fun connectionFailure(cause: IOException) = IllegalStateException(
-        "Can't reach the PC API. Start it and run adb reverse tcp:5000 tcp:5000.",
+        "Can't reach the PC API. Start it and run adb reverse tcp:5014 tcp:5014.",
         cause
     )
 
