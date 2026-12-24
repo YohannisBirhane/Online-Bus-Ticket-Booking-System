@@ -48,6 +48,13 @@ public class AuthResponseDto
     public string Message { get; set; } = string.Empty;
     public string? Token { get; set; }
     public UserAuthDto? User { get; set; }
+    public string? AccessToken { get; set; }
+    public DateTimeOffset? ExpiresAt { get; set; }
+    public string? UserId { get; set; }
+    public string? FullName { get; set; }
+    public string? Email { get; set; }
+    public string? PhoneNumber { get; set; }
+    public string? Role { get; set; }
 }
 
 public record UserAuthDto(
@@ -57,3 +64,28 @@ public record UserAuthDto(
     string? Phone,
     string Role
 );
+
+public class ForgotPasswordDto
+{
+    [Required]
+    [EmailAddress]
+    public string Email { get; set; } = string.Empty;
+}
+
+public class ResetPasswordWithCodeDto
+{
+    [Required]
+    [EmailAddress]
+    public string Email { get; set; } = string.Empty;
+
+    [Required]
+    public string Code { get; set; } = string.Empty;
+
+    [Required]
+    [MinLength(8, ErrorMessage = "Password must be at least 8 characters long.")]
+    public string NewPassword { get; set; } = string.Empty;
+
+    public string? ConfirmNewPassword { get; set; }
+}
+
+public record BasicApiResponse(bool Success, string Message);
