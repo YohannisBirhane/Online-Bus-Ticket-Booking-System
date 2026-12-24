@@ -115,7 +115,7 @@ public sealed partial class DesktopDataService
             FareAmount = ticket.BookingSeat.SeatPrice,
             Status = ticket.TicketStatus switch
             {
-                "Used" => "Boarded",
+                "Used" or "Scanned" => "Boarded",
                 "Issued" => "Valid",
                 _ => ticket.TicketStatus
             },
