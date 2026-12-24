@@ -639,6 +639,54 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                     b.ToTable("Notifications");
                 });
 
+            modelBuilder.Entity("BusTicket.Data.Entities.ScriptSchema.PasswordResetToken", b =>
+                {
+                    b.Property<long>("TokenId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("token_id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("TokenId"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("code_hash");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("(sysutcdatetime())");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("used_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("TokenId");
+
+                    b.HasIndex(new[] { "UserId", "CreatedAt" }, "IX_PasswordResetTokens_User");
+
+                    b.ToTable("PasswordResetTokens", (string)null);
+                });
+
             modelBuilder.Entity("BusTicket.Data.Entities.ScriptSchema.Payment", b =>
                 {
                     b.Property<long>("PaymentId")
@@ -1465,6 +1513,18 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("BusTicket.Data.Entities.ScriptSchema.PasswordResetToken", b =>
+                {
+                    b.HasOne("BusTicket.Data.Entities.ScriptSchema.User", "User")
+                        .WithMany("PasswordResetTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PasswordResetTokens_Users");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("BusTicket.Data.Entities.ScriptSchema.Payment", b =>
                 {
                     b.HasOne("BusTicket.Data.Entities.ScriptSchema.Booking", "Booking")
@@ -1674,6 +1734,8 @@ namespace BusTicket.Data.Migrations.ScriptSchema
                     b.Navigation("IssuedTickets");
 
                     b.Navigation("Notifications");
+
+                    b.Navigation("PasswordResetTokens");
 
                     b.Navigation("ReceivedFeedbacks");
 
