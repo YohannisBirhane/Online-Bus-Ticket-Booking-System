@@ -31,9 +31,11 @@ import com.busbooking.mobile.model.FeedbackItemResponse
 import com.busbooking.mobile.model.FeedbackRecipientDriverResponse
 import com.busbooking.mobile.model.NotificationBoardResponse
 import com.busbooking.mobile.model.NotificationResponse
+import android.widget.Filter
 import com.busbooking.mobile.model.PassengerTicketResponse
 import com.busbooking.mobile.model.PassengerTrip
 import com.busbooking.mobile.model.PaymentMethodOptionResponse
+import com.busbooking.mobile.model.RouteOptionResponse
 import com.busbooking.mobile.model.SendFeedbackRequest
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
@@ -52,8 +54,9 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
     private val session get() = AuthSessionStore.session
 
     private var allTrips: List<PassengerTrip> = emptyList()
+    private var availableRoutes: List<RouteOptionResponse> = emptyList()
     private var routeFilterOptions: List<String> = listOf("All Routes")
-    private var selectedRouteFilter: String = "All Routes"
+    private var selectedRouteId: Long? = null
 
     private var availableDrivers: List<FeedbackRecipientDriverResponse> = emptyList()
     private var selectedFeedbackRecipientType: String = "Driver"
@@ -205,14 +208,45 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
 
     private fun setupRouteFilter() {
         val autoComplete = findViewById<AutoCompleteTextView>(R.id.actvRouteFilter)
-        val adapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, routeFilterOptions)
-        autoComplete.setAdapter(adapter)
+        bindRouteFilterAdapter(autoComplete)
+        autoComplete.threshold = 0
+        autoComplete.setOnClickListener { autoComplete.showDropDown() }
         autoComplete.setOnItemClickListener { _, _, position, _ ->
-            if (position in routeFilterOptions.indices) {
-                selectedRouteFilter = routeFilterOptions[position]
-                applyTripFilter()
+            if (position == 0) {
+                selectedRouteId = null
+            } else {
+                val routeIndex = position - 1
+                if (routeIndex in availableRoutes.indices) {
+                    selectedRouteId = availableRoutes[routeIndex].routeId
+                }
             }
+            applyTripFilter()
         }
+    }
+
+    private fun bindRouteFilterAdapter(autoComplete: AutoCompleteTextView) {
+        val items = routeFilterOptions.toList()
+        val adapter = object : ArrayAdapter<String>(
+            this,
+            android.R.layout.simple_dropdown_item_1line,
+            items
+        ) {
+            private val noFilter = object : Filter() {
+                override fun performFiltering(constraint: CharSequence?): FilterResults {
+                    return FilterResults().apply {
+                        values = items
+                        count = items.size
+                    }
+                }
+
+                override fun publishResults(constraint: CharSequence?, results: FilterResults?) {
+                    notifyDataSetChanged()
+                }
+            }
+
+            override fun getFilter(): Filter = noFilter
+        }
+        autoComplete.setAdapter(adapter)
     }
 
     private fun loadRoutesForFilter() {
@@ -220,15 +254,28 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
         lifecycleScope.launch {
             repository.getRoutes(token)
                 .onSuccess { routes ->
-                    routeFilterOptions = listOf("All Routes") + routes.map { it.routeName }
+                    availableRoutes = routes
+                    val duplicateDirections = routes
+                        .groupingBy { "${it.origin.lowercase(Locale.US)}|${it.destination.lowercase(Locale.US)}" }
+                        .eachCount()
+                    routeFilterOptions = listOf("All Routes") + routes.map { route ->
+                        val key = "${route.origin.lowercase(Locale.US)}|${route.destination.lowercase(Locale.US)}"
+                        if ((duplicateDirections[key] ?: 0) > 1) {
+                            "${route.origin} to ${route.destination} (${route.routeName})"
+                        } else {
+                            "${route.origin} to ${route.destination}"
+                        }
+                    }
                     val autoComplete = findViewById<AutoCompleteTextView>(R.id.actvRouteFilter)
-                    autoComplete.setAdapter(
-                        ArrayAdapter(
-                            this@PassengerDashboardActivity,
-                            android.R.layout.simple_dropdown_item_1line,
-                            routeFilterOptions
-                        )
-                    )
+                    bindRouteFilterAdapter(autoComplete)
+                    val selectedIndex = availableRoutes.indexOfFirst { it.routeId == selectedRouteId }
+                    if (selectedIndex >= 0 && selectedIndex + 1 < routeFilterOptions.size) {
+                        autoComplete.setText(routeFilterOptions[selectedIndex + 1], false)
+                    } else {
+                        selectedRouteId = null
+                        autoComplete.setText("All Routes", false)
+                    }
+                    applyTripFilter()
                 }
         }
     }
@@ -296,15 +343,14 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
     }
 
     private fun applyTripFilter() {
-        val filtered = if (selectedRouteFilter == "All Routes") {
+        val selectedRoute = availableRoutes.firstOrNull { it.routeId == selectedRouteId }
+        val filtered = if (selectedRoute == null) {
             allTrips
         } else {
-            val destinationTarget = selectedRouteFilter
-                .substringAfter(" to ", selectedRouteFilter.substringAfter(" - ", selectedRouteFilter))
-                .trim()
-            allTrips.filter {
-                "${it.origin} to ${it.destination}".equals(selectedRouteFilter, ignoreCase = true) ||
-                    it.destination.equals(destinationTarget, ignoreCase = true)
+            allTrips.filter { trip ->
+                (trip.routeId > 0L && trip.routeId == selectedRoute.routeId) ||
+                    (trip.origin.trim().equals(selectedRoute.origin.trim(), ignoreCase = true) &&
+                        trip.destination.trim().equals(selectedRoute.destination.trim(), ignoreCase = true))
             }
         }
         renderTrips(filtered)
@@ -702,14 +748,14 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
 
     private fun showConfirmedBookingDialog(batchRes: BatchReservationResponse) {
         if (batchRes.reservations.isNotEmpty()) {
-            val ticketNums = batchRes.reservations.mapNotNull { it.ticketNumber }
-            val seatNums = batchRes.reservations.map { it.seatNumber }.joinToString(", ")
+            val ticketLines = batchRes.reservations.joinToString("\n") { res ->
+                "• Seat ${res.seatNumber} → Ticket ID: ${res.ticketNumber ?: "Pending"}"
+            }
             AlertDialog.Builder(this@PassengerDashboardActivity)
                 .setTitle("Booking & Payment Confirmed!")
                 .setMessage(
-                    "Tickets Issued Successfully!\n\n" +
-                        "Ticket Numbers: ${ticketNums.joinToString(", ")}\n" +
-                        "Seat Numbers: $seatNums (${batchRes.reservations.size} seats)\n" +
+                    "${batchRes.reservations.size} Ticket(s) Issued (1 Ticket per Seat):\n\n" +
+                        "$ticketLines\n\n" +
                         "Bus Plate Number: ${batchRes.plateNumber ?: "ET-B-10001"}\n" +
                         "Total Amount Paid: ETB ${formatFare(batchRes.totalAmount)}"
                 )
@@ -792,17 +838,28 @@ class PassengerDashboardActivity : com.busbooking.mobile.ui.base.BaseNetworkActi
         content.addView(label("Ticket ID: ${ticket.ticketNumber}", 17, true, getColor(R.color.ink)))
         content.addView(label("Route: ${ticket.origin} to ${ticket.destination}", 15, false, getColor(R.color.ink_muted)))
         content.addView(label("Bus Plate Number: ${ticket.plateNumber} (${ticket.busName})", 14, false, getColor(R.color.ink_muted)))
-        content.addView(label("Seat(s): ${ticket.seatNumber} · Quantity: ${ticket.seatsBought} seat(s)", 14, false, getColor(R.color.ink_muted)))
-        content.addView(label("Total Paid: ETB ${formatFare(ticket.totalAmount)}", 15, true, getColor(R.color.brand_teal)))
+        content.addView(label("Seat Number: ${ticket.seatNumber} (1 Ticket = 1 Seat)", 14, true, getColor(R.color.ink)))
+        content.addView(label("Fare Paid: ETB ${formatFare(ticket.totalAmount)}", 15, true, getColor(R.color.brand_teal)))
         content.addView(label("Departure: ${formatDeparture(ticket.departureTime)}", 13, false, getColor(R.color.ink_muted)))
 
         val isIssued = ticket.ticketStatus.equals("Issued", ignoreCase = true)
+        val isScanned = ticket.ticketStatus.equals("Scanned", ignoreCase = true) ||
+            ticket.ticketStatus.equals("Used", ignoreCase = true)
+        val statusLabel = when {
+            isIssued -> "Issued (Valid)"
+            isScanned -> "Scanned"
+            else -> ticket.ticketStatus
+        }
         content.addView(
             label(
-                "Status: ${if (isIssued) "Issued (Active)" else ticket.ticketStatus}",
+                "Status: $statusLabel",
                 13,
                 true,
-                if (isIssued) getColor(R.color.brand_teal) else getColor(R.color.ink_muted)
+                when {
+                    isIssued -> getColor(R.color.brand_teal)
+                    isScanned -> getColor(R.color.brand_coral)
+                    else -> getColor(R.color.ink_muted)
+                }
             )
         )
 
