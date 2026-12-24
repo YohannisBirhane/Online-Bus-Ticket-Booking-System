@@ -23,7 +23,7 @@ public sealed partial class MobileBookingService
                        COALESCE(b.bus_name, 'Bus ' + b.plate_number), b.plate_number,
                        r.route_id, r.route_name,
                        CASE WHEN EXISTS (
-                           SELECT 1 FROM dbo.Trips t WHERE t.driver_id = d.driver_id AND t.trip_status = 'Scheduled'
+                           SELECT 1 FROM dbo.Trips t WHERE t.driver_id = d.driver_id AND t.trip_status IN ('Scheduled', 'Boarding', 'Started', 'Delayed')
                        ) THEN 1 ELSE 0 END AS has_active_trip,
                        dl.queue_position
                 FROM dbo.Drivers d
@@ -64,7 +64,7 @@ public sealed partial class MobileBookingService
                 FROM dbo.Trips t
                 INNER JOIN dbo.Drivers d ON d.driver_id = t.driver_id
                 INNER JOIN dbo.Users u ON u.user_id = d.user_id
-                WHERE t.trip_status = 'Scheduled';
+                WHERE t.trip_status IN ('Scheduled', 'Boarding', 'Started', 'Delayed');
                 """;
             await using var reader = await tripCmd.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
@@ -225,7 +225,7 @@ public sealed partial class MobileBookingService
                 activeTripCmd.Transaction = transaction;
                 activeTripCmd.CommandText = """
                     SELECT COUNT(*) FROM dbo.Trips
-                    WHERE driver_id = @driverId AND trip_status = 'Scheduled';
+                    WHERE driver_id = @driverId AND trip_status IN ('Scheduled', 'Boarding', 'Started', 'Delayed');
                     """;
                 activeTripCmd.Parameters.Add("@driverId", SqlDbType.UniqueIdentifier).Value = driverId;
                 if (Convert.ToInt32(await activeTripCmd.ExecuteScalarAsync(cancellationToken)) > 0)
