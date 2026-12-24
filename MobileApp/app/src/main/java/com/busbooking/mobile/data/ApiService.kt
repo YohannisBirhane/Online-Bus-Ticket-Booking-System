@@ -35,8 +35,13 @@ import com.busbooking.mobile.model.TicketVerificationResponse
 import com.busbooking.mobile.model.UpdateTripStatusRequest
 import com.busbooking.mobile.model.VerifyChapaPaymentRequest
 import com.busbooking.mobile.model.VerifyTicketRequest
+import com.busbooking.mobile.BuildConfig
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Response as OkHttpResponse
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -114,6 +119,12 @@ interface ApiService {
         @Header("Authorization") authorization: String,
         @Path("lineupId") lineupId: Long
     ): Response<LineupManagerDashboardResponse>
+
+    @POST("api/ticket-officer/tickets/verify")
+    suspend fun verifyOfficerTicket(
+        @Header("Authorization") authorization: String,
+        @Body request: VerifyTicketRequest
+    ): Response<TicketVerificationResponse>
 
     @GET("api/notifications")
     suspend fun getNotifications(
@@ -233,10 +244,57 @@ interface ApiService {
     companion object {
         private const val BASE_URL = "http://127.0.0.1:5014/"
 
+        @Volatile
+        private var activeBaseUrl: String = BASE_URL
+
+        private val candidateBaseUrls: List<String> by lazy {
+            val builtHosts = BuildConfig.FALLBACK_BASE_URLS
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            (listOf(BASE_URL, "http://10.0.2.2:5014/") + builtHosts).distinct()
+        }
+
+        private class EndpointFailoverInterceptor : Interceptor {
+            override fun intercept(chain: Interceptor.Chain): OkHttpResponse {
+                val original = chain.request()
+                val preferred = activeBaseUrl
+                val orderedCandidates = listOf(preferred) + candidateBaseUrls.filter { it != preferred }
+
+                var lastError: IOException? = null
+                for (baseUrl in orderedCandidates) {
+                    val targetBase = baseUrl.toHttpUrlOrNull() ?: continue
+                    val rewrittenUrl = original.url.newBuilder()
+                        .scheme(targetBase.scheme)
+                        .host(targetBase.host)
+                        .port(targetBase.port)
+                        .build()
+                    val candidateRequest = original.newBuilder().url(rewrittenUrl).build()
+
+                    val perAttemptChain = if (baseUrl == preferred) {
+                        chain
+                    } else {
+                        chain.withConnectTimeout(2, TimeUnit.SECONDS)
+                            .withReadTimeout(10, TimeUnit.SECONDS)
+                    }
+
+                    try {
+                        val response = perAttemptChain.proceed(candidateRequest)
+                        activeBaseUrl = baseUrl
+                        return response
+                    } catch (ex: IOException) {
+                        lastError = ex
+                    }
+                }
+                throw lastError ?: IOException("Unable to reach booking API at any endpoint.")
+            }
+        }
+
         fun create(): ApiService {
             val okHttpClient = OkHttpClient.Builder()
+                .addInterceptor(EndpointFailoverInterceptor())
                 .addInterceptor(com.busbooking.mobile.network.AuthInterceptor())
-                .connectTimeout(30, TimeUnit.SECONDS)
+                .connectTimeout(5, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
