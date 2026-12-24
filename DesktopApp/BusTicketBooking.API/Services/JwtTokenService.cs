@@ -1,7 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using BusTicket.Data.Entities;
+using BusTicket.Data.Entities.ScriptSchema;
 using Microsoft.IdentityModel.Tokens;
 
 namespace BusTicketBooking.API.Services;
@@ -24,12 +24,10 @@ public class JwtTokenService(IConfiguration configuration) : IJwtTokenService
 
         var claims = new List<Claim>
         {
-            new(ClaimTypes.NameIdentifier, user.UserCode),
+            new(ClaimTypes.NameIdentifier, user.UserId.ToString()),
             new(ClaimTypes.Name, user.FullName),
             new(ClaimTypes.Email, user.Email),
-            new(ClaimTypes.Role, user.Role),
-            new("username", user.Username),
-            new("dbId", user.Id.ToString())
+            new(ClaimTypes.Role, user.Role.RoleName)
         };
 
         var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));

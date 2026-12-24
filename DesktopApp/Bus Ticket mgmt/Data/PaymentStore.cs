@@ -1,98 +1,219 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Bus_Ticket_mgmt.Services;
 
 namespace Bus_Ticket_mgmt.Data
 {
-    public class PaymentRecord
+    public sealed class PaymentRecord
     {
         public string ReceiptNumber { get; set; } = string.Empty;
         public string BookingId { get; set; } = string.Empty;
         public string TicketId { get; set; } = string.Empty;
         public string PassengerName { get; set; } = string.Empty;
         public string RouteName { get; set; } = string.Empty;
-        public decimal Amount { get; set; } = 0.0m;
-        public string PaymentMethod { get; set; } = "Cash"; // Cash, Telebirr, CBE Birr, Card
-        public string PaymentStatus { get; set; } = "Paid"; // Paid, Pending, Refunded
+        public decimal Amount { get; set; }
+        public string PaymentMethod { get; set; } = "Cash";
+        public string PaymentStatus { get; set; } = "Paid";
         public DateTime TransactionDate { get; set; } = DateTime.Now;
-        public string CashierName { get; set; } = "Marta Tadesse (Desk 01)";
+        public string CashierName { get; set; } = string.Empty;
         public string Notes { get; set; } = string.Empty;
 
         public PaymentRecord() { }
 
-        public PaymentRecord(string receiptNo, string bookingId, string ticketId, string passenger,
-                             string route, decimal amount, string method, string status,
-                             DateTime date, string cashier, string notes = "")
+        public PaymentRecord(string receiptNumber, string bookingId, string ticketId,
+            string passengerName, string routeName, decimal amount, string paymentMethod,
+            string paymentStatus, DateTime transactionDate, string cashierName, string notes)
         {
-            ReceiptNumber = receiptNo;
+            ReceiptNumber = receiptNumber;
             BookingId = bookingId;
             TicketId = ticketId;
-            PassengerName = passenger;
-            RouteName = route;
+            PassengerName = passengerName;
+            RouteName = routeName;
             Amount = amount;
-            PaymentMethod = method;
-            PaymentStatus = status;
-            TransactionDate = date;
-            CashierName = cashier;
+            PaymentMethod = paymentMethod;
+            PaymentStatus = paymentStatus;
+            TransactionDate = transactionDate;
+            CashierName = cashierName;
             Notes = notes;
         }
     }
 
+    public sealed record PaymentSummary(
+        decimal TotalRevenueCollected,
+        decimal CashRevenue,
+        decimal DigitalRevenue,
+        decimal RefundedTotal,
+        int TotalCount,
+        int PaidCount,
+        int PendingCount,
+        int FailedCount,
+        int RefundedCount,
+        int CashCount,
+        int DigitalCount);
+
     public static class PaymentStore
     {
-        private static readonly List<PaymentRecord> _payments = new List<PaymentRecord>();
+        public static List<PaymentRecord> GetAll() =>
+            (ApiStoreRuntime.Wait(ApiStoreRuntime.Client.GetPaymentsAsync()) ?? new List<ApiPaymentDto>())
+            .Select(Map).ToList();
 
-        static PaymentStore()
+        public static PaymentRecord? GetByReceiptNumber(string receiptNumber) =>
+            GetAll().FirstOrDefault(record =>
+                record.ReceiptNumber.Equals(receiptNumber, StringComparison.OrdinalIgnoreCase));
+
+        public static void Add(PaymentRecord record)
         {
-            DateTime today = DateTime.Today;
-
-            _payments.Add(new PaymentRecord("REC-8801", "BK0001", "TK1001", "Abebe Bikila", "Addis - Bahir Dar Express", 2300.0m, "Cash", "Paid", today.AddHours(5).AddMinutes(30), "Marta Tadesse (Desk 01)", "Counter cash payment received in full."));
-            _payments.Add(new PaymentRecord("REC-8802", "BK0002", "TK1003", "Fatuma Roba", "Addis - Hawassa Highway", 650.0m, "Telebirr", "Paid", today.AddHours(6).AddMinutes(15), "Marta Tadesse (Desk 01)", "Telebirr transaction ID: TB-9481023"));
-            _payments.Add(new PaymentRecord("REC-8803", "BK0003", "TK1004", "Haile Gebrselassie", "Addis - Gondar Historical", 4350.0m, "CBE Birr", "Paid", today.AddHours(6).AddMinutes(45), "Marta Tadesse (Desk 01)", "CBE Birr reference: CBE-119481"));
-            _payments.Add(new PaymentRecord("REC-8804", "BK0004", "TK1005", "Derartu Tulu", "Addis - Dire Dawa Highway", 950.0m, "Cash", "Pending", today.AddHours(7).AddMinutes(10), "Marta Tadesse (Desk 01)", "Awaiting counter cash clearance"));
-            _payments.Add(new PaymentRecord("REC-8805", "BK0005", "TK1006", "Kenenisa Bekele", "Addis - Jimma Coffee Trail", 1500.0m, "Telebirr", "Paid", today.AddHours(7).AddMinutes(40), "Marta Tadesse (Desk 01)", "Telebirr confirmed"));
-            _payments.Add(new PaymentRecord("REC-8806", "BK0006", "TK1007", "Meseret Defar", "Addis - Dessie Highlands", 850.0m, "Card", "Paid", today.AddHours(8).AddMinutes(05), "Marta Tadesse (Desk 01)", "POS Terminal debit card authorization #4481"));
-            _payments.Add(new PaymentRecord("REC-8807", "BK0008", "TK1009", "Almaz Ayana", "Addis - Bahir Dar Express", 1150.0m, "Cash", "Refunded", today.AddHours(8).AddMinutes(30), "Marta Tadesse (Desk 01)", "Customer cancellation authorized. Cash refunded per policy."));
+            var saved = ApiStoreRuntime.Wait(ApiStoreRuntime.Client.CreatePaymentAsync(ToDto(record)));
+            if (saved == null) throw new InvalidOperationException("The API returned no created payment.");
+            record.ReceiptNumber = saved.ReceiptNumber;
         }
 
-        public static List<PaymentRecord> GetAll() => _payments.ToList();
-
-        public static void Add(PaymentRecord payment)
+        public static PaymentRecord? Refund(string receiptNumber, string notes)
         {
-            if (payment != null)
-            {
-                if (string.IsNullOrWhiteSpace(payment.ReceiptNumber))
-                {
-                    payment.ReceiptNumber = GenerateNextReceiptNo();
-                }
-                _payments.Insert(0, payment);
-            }
+            var saved = ApiStoreRuntime.Wait(
+                ApiStoreRuntime.Client.RefundPaymentAsync(receiptNumber, notes));
+            return saved == null ? null : Map(saved);
         }
 
-        public static string GenerateNextReceiptNo()
+        public static string GenerateNextReceiptNo() =>
+            "REC-" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+
+        public static bool IsPaidStatus(string? status) =>
+            NormalizeStatus(status).Equals("Paid", StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsPendingStatus(string? status) =>
+            NormalizeStatus(status).Equals("Pending", StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsFailedStatus(string? status) =>
+            NormalizeStatus(status).Equals("Failed", StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsRefundedStatus(string? status) =>
+            NormalizeStatus(status).Equals("Refunded", StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsDigitalMethod(string? method) =>
+            !string.IsNullOrWhiteSpace(method) &&
+            !method.Trim().Equals("Cash", StringComparison.OrdinalIgnoreCase);
+
+        public static string GetMethodCategory(string? method) =>
+            IsDigitalMethod(method) ? "Digital" : "Cash";
+
+        public static string NormalizeStatus(string? status)
         {
-            int max = 8800;
-            foreach (var p in _payments)
+            if (string.IsNullOrWhiteSpace(status)) return "Pending";
+            return status.Trim().ToLowerInvariant() switch
             {
-                if (p.ReceiptNumber.StartsWith("REC-") && int.TryParse(p.ReceiptNumber.Substring(4), out int n))
+                "successful" or "paid" => "Paid",
+                "initiated" or "pending" => "Pending",
+                "failed" => "Failed",
+                "refunded" => "Refunded",
+                "cancelled" => "Cancelled",
+                _ => status.Trim()
+            };
+        }
+
+        /// <summary>
+        /// Summarizes revenue from successful (Paid) payments only; refunded records carry status
+        /// "Refunded" and are tracked separately so revenue is neither inflated nor double-subtracted.
+        /// </summary>
+        public static PaymentSummary Summarize(IEnumerable<PaymentRecord> records)
+        {
+            decimal totalRevenue = 0m;
+            decimal cashRevenue = 0m;
+            decimal digitalRevenue = 0m;
+            decimal refundedTotal = 0m;
+            int totalCount = 0;
+            int paidCount = 0;
+            int pendingCount = 0;
+            int failedCount = 0;
+            int refundedCount = 0;
+            int cashCount = 0;
+            int digitalCount = 0;
+
+            foreach (var record in records)
+            {
+                totalCount++;
+                bool isDigital = IsDigitalMethod(record.PaymentMethod);
+                if (isDigital) digitalCount++;
+                else cashCount++;
+
+                if (IsPaidStatus(record.PaymentStatus))
                 {
-                    if (n > max) max = n;
+                    paidCount++;
+                    totalRevenue += record.Amount;
+                    if (isDigital) digitalRevenue += record.Amount;
+                    else cashRevenue += record.Amount;
+                }
+                else if (IsPendingStatus(record.PaymentStatus))
+                {
+                    pendingCount++;
+                }
+                else if (IsFailedStatus(record.PaymentStatus))
+                {
+                    failedCount++;
+                }
+                else if (IsRefundedStatus(record.PaymentStatus))
+                {
+                    refundedCount++;
+                    refundedTotal += record.Amount;
                 }
             }
-            return $"REC-{(max + 1)}";
+
+            return new PaymentSummary(
+                totalRevenue,
+                cashRevenue,
+                digitalRevenue,
+                refundedTotal,
+                totalCount,
+                paidCount,
+                pendingCount,
+                failedCount,
+                refundedCount,
+                cashCount,
+                digitalCount);
         }
 
         public static decimal GetTotalCollectionsToday() =>
-            _payments.Where(p => p.TransactionDate.Date == DateTime.Today && p.PaymentStatus == "Paid").Sum(p => p.Amount);
+            GetAll().Where(IsToday).Where(record => IsPaidStatus(record.PaymentStatus)).Sum(record => record.Amount);
 
         public static decimal GetCashTotalToday() =>
-            _payments.Where(p => p.TransactionDate.Date == DateTime.Today && p.PaymentStatus == "Paid" && p.PaymentMethod == "Cash").Sum(p => p.Amount);
+            GetAll().Where(IsToday).Where(record =>
+                IsPaidStatus(record.PaymentStatus) &&
+                !IsDigitalMethod(record.PaymentMethod)).Sum(record => record.Amount);
 
         public static decimal GetDigitalTotalToday() =>
-            _payments.Where(p => p.TransactionDate.Date == DateTime.Today && p.PaymentStatus == "Paid" && (p.PaymentMethod == "Telebirr" || p.PaymentMethod == "CBE Birr" || p.PaymentMethod == "Card")).Sum(p => p.Amount);
+            GetAll().Where(IsToday).Where(record =>
+                IsPaidStatus(record.PaymentStatus) &&
+                IsDigitalMethod(record.PaymentMethod)).Sum(record => record.Amount);
 
         public static decimal GetRefundsTotalToday() =>
-            _payments.Where(p => p.TransactionDate.Date == DateTime.Today && p.PaymentStatus == "Refunded").Sum(p => p.Amount);
+            GetAll().Where(IsToday).Where(record => IsRefundedStatus(record.PaymentStatus)).Sum(record => record.Amount);
+
+        private static bool IsToday(PaymentRecord record) =>
+            record.TransactionDate.Date == DateTime.Today;
+
+        private static PaymentRecord Map(ApiPaymentDto dto) => new(
+            dto.ReceiptNumber, dto.BookingCode, dto.TicketCode, dto.PassengerName,
+            dto.RouteName, dto.Amount, dto.PaymentMethod,
+            NormalizeStatus(dto.PaymentStatus),
+            dto.TransactionDate.Kind == DateTimeKind.Utc
+                ? dto.TransactionDate.ToLocalTime()
+                : dto.TransactionDate,
+            dto.CashierName, dto.Notes);
+
+        private static ApiPaymentDto ToDto(PaymentRecord record) => new()
+        {
+            ReceiptNumber = record.ReceiptNumber,
+            BookingCode = record.BookingId,
+            TicketCode = record.TicketId,
+            PassengerName = record.PassengerName,
+            RouteName = record.RouteName,
+            Amount = record.Amount,
+            PaymentMethod = record.PaymentMethod,
+            PaymentStatus = record.PaymentStatus,
+            TransactionDate = record.TransactionDate,
+            CashierName = record.CashierName,
+            Notes = record.Notes
+        };
     }
 }
-

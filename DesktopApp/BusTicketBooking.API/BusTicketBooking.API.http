@@ -1,69 +1,99 @@
-@HostAddress = https://localhost:7119
-@HttpAddress = http://localhost:5014
+@baseUrl = http://localhost:5014
 
-### 1. Register User (Slide Pattern: POST /api/users/register)
-POST {{HttpAddress}}/api/users/register
-Content-Type: application/json
-
-{
-  "username": "student1",
-  "fullName": "Hana Tesfaye",
-  "email": "hana@gmail.com",
-  "phone": "+251 912 345 678",
-  "password": "DemoPass123!"
-}
-
-### 2. Login User (Slide Pattern: POST /api/users/login)
+### Set adminEmail and adminPassword in your REST Client environment before sending.
 # @name adminLogin
-POST {{HttpAddress}}/api/users/login
+POST {{baseUrl}}/api/Users/login
 Content-Type: application/json
 
 {
-  "username": "admin",
-  "password": "Admin@123"
+  "email": "{{adminEmail}}",
+  "password": "{{adminPassword}}"
 }
 
-### 3. Get Current Profile
-GET {{HttpAddress}}/api/users/profile
+### Read fleet and scheduled-trip data
+GET {{baseUrl}}/api/desktop/buses
 Authorization: Bearer {{adminLogin.response.body.$.token}}
 
-### 4. Change Password
-POST {{HttpAddress}}/api/users/change-password
+###
+GET {{baseUrl}}/api/desktop/routes
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+
+###
+GET {{baseUrl}}/api/desktop/trips
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+
+### Use a trip code returned by the trips endpoint.
+GET {{baseUrl}}/api/desktop/bookings/booked-seats?tripCode={{tripCode}}
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+
+### Refund a real receipt only when intentionally testing the refund workflow.
+PATCH {{baseUrl}}/api/desktop/payments/{{receiptNumber}}/refund
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+Content-Type: application/json
+
+"Refund note"
+
+### List drivers, optionally pass status=Active or status=Inactive and search=...
+GET {{baseUrl}}/api/drivers
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+
+### Filter drivers by account status and search by name, phone, license, or username
+GET {{baseUrl}}/api/drivers?status=Active&search=driver
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+
+### A missing Driver ID returns 404
+GET {{baseUrl}}/api/drivers/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+
+### Register a driver
+# @name createDriver
+POST {{baseUrl}}/api/drivers
 Authorization: Bearer {{adminLogin.response.body.$.token}}
 Content-Type: application/json
 
 {
-  "currentPassword": "Admin@123",
-  "newPassword": "NewAdmin@123",
-  "confirmNewPassword": "NewAdmin@123"
+  "fullName": "Test Driver",
+  "phoneNumber": "+251911000000",
+  "email": "test.driver@example.com",
+  "licenseNumber": "TEST-DL-0001",
+  "licenseCategory": "C",
+  "username": "test.driver",
+  "password": "DriverTest#2026",
+  "accountStatus": "Active"
 }
 
-### 5. Admin: Get All Users
-GET {{HttpAddress}}/api/users
+### Read driver details
+GET {{baseUrl}}/api/drivers/{{createDriver.response.body.$.driverId}}
 Authorization: Bearer {{adminLogin.response.body.$.token}}
 
-### 6. Admin: Create User
-POST {{HttpAddress}}/api/users
+### Update driver contact and license information
+PUT {{baseUrl}}/api/drivers/{{createDriver.response.body.$.driverId}}
 Authorization: Bearer {{adminLogin.response.body.$.token}}
 Content-Type: application/json
 
 {
-  "fullName": "Bekele Tadesse",
-  "username": "bekele.driver",
-  "email": "bekele@busbook.et",
-  "phone": "+251 914 567 890",
-  "address": "Akaki, Addis Ababa",
-  "role": "Driver",
-  "status": "Active",
-  "password": "Driver@123",
-  "confirmPassword": "Driver@123"
+  "fullName": "Test Driver Updated",
+  "phoneNumber": "+251911000000",
+  "email": "test.driver@example.com",
+  "licenseNumber": "TEST-DL-0001",
+  "licenseCategory": "C"
 }
 
-### 7. Mobile Compatibility: Login via /api/auth/login
-POST {{HttpAddress}}/api/auth/login
+### Activate or deactivate a driver account
+PATCH {{baseUrl}}/api/drivers/{{createDriver.response.body.$.driverId}}/status
+Authorization: Bearer {{adminLogin.response.body.$.token}}
 Content-Type: application/json
 
 {
-  "email": "hana@gmail.com",
-  "password": "DemoPass123!"
+  "accountStatus": "Inactive"
+}
+
+### Reset driver login credentials
+POST {{baseUrl}}/api/drivers/{{createDriver.response.body.$.driverId}}/reset-password
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "newPassword": "NewDriverPass#2026",
+  "confirmNewPassword": "NewDriverPass#2026"
 }

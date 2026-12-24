@@ -1,15 +1,14 @@
 using System;
-
 namespace Bus_Ticket_mgmt.Models
 {
-    public class Ticket
+        public class Ticket
     {
         public string TicketId { get; set; } = string.Empty;       // e.g. TK1001
         public string BookingId { get; set; } = string.Empty;      // e.g. BK0001
         public string PassengerName { get; set; } = string.Empty;
         public string PassengerPhone { get; set; } = string.Empty;
         public string PassengerEmail { get; set; } = string.Empty;
-        
+    
         // Trip specifications
         public string RouteId { get; set; } = string.Empty;
         public string RouteName { get; set; } = string.Empty;
@@ -18,7 +17,7 @@ namespace Bus_Ticket_mgmt.Models
         public DateTime TravelDate { get; set; } = DateTime.Today;
         public string DepartureTime { get; set; } = "06:00 AM";
         public string GateNumber { get; set; } = "Gate 02";
-        public string AssignedBusPlate { get; set; } = "ET-3-4812";
+        public string AssignedBusPlate { get; set; } = string.Empty;
         public string BusModel { get; set; } = "Scania Touring HD";
         
         // Seat & Fare
@@ -30,6 +29,8 @@ namespace Bus_Ticket_mgmt.Models
         public string Status { get; set; } = "Valid"; // Valid, Boarded, Cancelled, Expired
         public DateTime? BoardedTime { get; set; }
         public string VerifiedBy { get; set; } = string.Empty; // Officer / Gate Agent
+        public string PaymentStatus { get; set; } = string.Empty;
+        public string IssuedByOfficer { get; set; } = string.Empty;
         public string SecurityVerificationCode { get; set; } = string.Empty; // e.g. VER-88219-TK
         public string LuggageAllowance { get; set; } = "25 kg (1 Piece Cargo + 1 Handbag)";
         public string Notes { get; set; } = string.Empty;

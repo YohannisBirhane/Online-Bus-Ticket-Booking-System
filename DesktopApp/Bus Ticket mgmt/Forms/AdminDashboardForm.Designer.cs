@@ -27,7 +27,6 @@ namespace Bus_Ticket_mgmt.Forms
         private Button btnNavBuses;
         private Button btnNavRoutes;
         private Button btnNavTrips;
-        private Button btnNavBookings;
         private Button btnNavTickets;
         private Button btnNavPayments;
         private Button btnNavSettings;
@@ -340,7 +339,6 @@ namespace Bus_Ticket_mgmt.Forms
             btnNavSettings = new Button();
             btnNavPayments = new Button();
             btnNavTickets = new Button();
-            btnNavBookings = new Button();
             btnNavTrips = new Button();
             btnNavRoutes = new Button();
             btnNavBuses = new Button();
@@ -585,7 +583,6 @@ namespace Bus_Ticket_mgmt.Forms
             lblVerifyResult = new Label();
             panelHeaderInfo = new Panel();
             lblPageHeading = new Label();
-
             lblPageSubHeading = new Label();
             panelTopBar.SuspendLayout();
             panelAdminProfile.SuspendLayout();
@@ -681,6 +678,7 @@ namespace Bus_Ticket_mgmt.Forms
             lblPortalTitle.Size = new Size(482, 30);
             lblPortalTitle.TabIndex = 1;
             lblPortalTitle.Text = "Bus Ticket Management  |  Administrator Portal";
+            lblPortalTitle.Click += lblPortalTitle_Click;
             // 
             // panelAdminProfile
             // 
@@ -702,7 +700,6 @@ namespace Bus_Ticket_mgmt.Forms
             lblAdminName.Name = "lblAdminName";
             lblAdminName.Size = new Size(271, 27);
             lblAdminName.TabIndex = 0;
-            lblAdminName.Text = "System Administrator";
             lblAdminName.TextAlign = ContentAlignment.MiddleRight;
             // 
             // lblAdminRole
@@ -764,12 +761,12 @@ namespace Bus_Ticket_mgmt.Forms
             // 
             // panelSidebar
             // 
+            panelSidebar.AutoScroll = true;
             panelSidebar.BackColor = Color.FromArgb(245, 247, 250);
             panelSidebar.Controls.Add(btnNavLogout);
             panelSidebar.Controls.Add(btnNavSettings);
             panelSidebar.Controls.Add(btnNavPayments);
             panelSidebar.Controls.Add(btnNavTickets);
-            panelSidebar.Controls.Add(btnNavBookings);
             panelSidebar.Controls.Add(btnNavTrips);
             panelSidebar.Controls.Add(btnNavRoutes);
             panelSidebar.Controls.Add(btnNavBuses);
@@ -780,8 +777,6 @@ namespace Bus_Ticket_mgmt.Forms
             panelSidebar.Location = new Point(0, 73);
             panelSidebar.Margin = new Padding(4, 5, 4, 5);
             panelSidebar.Name = "panelSidebar";
-            panelSidebar.AutoScroll = true;
-
             panelSidebar.Size = new Size(329, 1033);
             panelSidebar.TabIndex = 1;
             // 
@@ -857,24 +852,6 @@ namespace Bus_Ticket_mgmt.Forms
             btnNavTickets.TextAlign = ContentAlignment.MiddleLeft;
             btnNavTickets.UseVisualStyleBackColor = false;
             // 
-            // btnNavBookings
-            // 
-            btnNavBookings.BackColor = Color.White;
-            btnNavBookings.FlatAppearance.BorderColor = Color.FromArgb(148, 163, 184);
-            btnNavBookings.FlatAppearance.BorderSize = 2;
-            btnNavBookings.FlatStyle = FlatStyle.Flat;
-            btnNavBookings.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-            btnNavBookings.ForeColor = Color.FromArgb(30, 41, 59);
-            btnNavBookings.Location = new Point(14, 472);
-            btnNavBookings.Margin = new Padding(4, 5, 4, 5);
-            btnNavBookings.Name = "btnNavBookings";
-            btnNavBookings.Padding = new Padding(20, 0, 0, 0);
-            btnNavBookings.Size = new Size(340, 121);
-            btnNavBookings.TabIndex = 6;
-            btnNavBookings.Text = "📋   Bookings";
-            btnNavBookings.TextAlign = ContentAlignment.MiddleLeft;
-            btnNavBookings.UseVisualStyleBackColor = false;
-            // 
             // btnNavTrips
             // 
             btnNavTrips.BackColor = Color.White;
@@ -928,6 +905,7 @@ namespace Bus_Ticket_mgmt.Forms
             btnNavBuses.Text = "🚌   Buses";
             btnNavBuses.TextAlign = ContentAlignment.MiddleLeft;
             btnNavBuses.UseVisualStyleBackColor = false;
+            btnNavBuses.Click += btnNavBuses_Click_1;
             // 
             // btnNavUsers
             // 
@@ -946,6 +924,7 @@ namespace Bus_Ticket_mgmt.Forms
             btnNavUsers.Text = "👥   Users";
             btnNavUsers.TextAlign = ContentAlignment.MiddleLeft;
             btnNavUsers.UseVisualStyleBackColor = false;
+            btnNavUsers.Click += btnNavUsers_Click_1;
             // 
             // btnNavDashboard
             // 
@@ -964,6 +943,7 @@ namespace Bus_Ticket_mgmt.Forms
             btnNavDashboard.Text = "📊   Dashboard";
             btnNavDashboard.TextAlign = ContentAlignment.MiddleLeft;
             btnNavDashboard.UseVisualStyleBackColor = false;
+            btnNavDashboard.Click += btnNavDashboard_Click;
             // 
             // lblNavHeader
             // 
@@ -1027,6 +1007,7 @@ namespace Bus_Ticket_mgmt.Forms
             lvTickets.TabIndex = 3;
             lvTickets.UseCompatibleStateImageBehavior = false;
             lvTickets.View = View.Details;
+            lvTickets.SelectedIndexChanged += lvTickets_SelectedIndexChanged;
             // 
             // colTicketId
             // 
@@ -1339,6 +1320,7 @@ namespace Bus_Ticket_mgmt.Forms
             cardValidTickets.Padding = new Padding(17, 13, 17, 13);
             cardValidTickets.Size = new Size(259, 99);
             cardValidTickets.TabIndex = 1;
+            cardValidTickets.Paint += cardValidTickets_Paint;
             // 
             // lblMetricValidTicketsSub
             // 
@@ -3328,7 +3310,7 @@ namespace Bus_Ticket_mgmt.Forms
             btnAddUser.Name = "btnAddUser";
             btnAddUser.Size = new Size(171, 60);
             btnAddUser.TabIndex = 0;
-            btnAddUser.Text = "Add User";
+            btnAddUser.Text = "Register Ticket Officer";
             btnAddUser.UseVisualStyleBackColor = false;
             // 
             // txtSearchUser
@@ -3740,7 +3722,6 @@ namespace Bus_Ticket_mgmt.Forms
             // panelHeaderInfo
             // 
             panelHeaderInfo.Controls.Add(lblPageHeading);
-
             panelHeaderInfo.Controls.Add(lblPageSubHeading);
             panelHeaderInfo.Dock = DockStyle.Top;
             panelHeaderInfo.Location = new Point(29, 33);
@@ -3760,7 +3741,6 @@ namespace Bus_Ticket_mgmt.Forms
             lblPageHeading.Size = new Size(380, 45);
             lblPageHeading.TabIndex = 0;
             lblPageHeading.Text = "Administrator Overview";
-
             // 
             // lblPageSubHeading
             // 
@@ -3770,11 +3750,10 @@ namespace Bus_Ticket_mgmt.Forms
             lblPageSubHeading.Location = new Point(0, 48);
             lblPageSubHeading.Margin = new Padding(4, 0, 4, 0);
             lblPageSubHeading.Name = "lblPageSubHeading";
-            lblPageSubHeading.Size = new Size(500, 25);
+            lblPageSubHeading.Size = new Size(276, 25);
             lblPageSubHeading.TabIndex = 1;
             lblPageSubHeading.Text = "System Administrator Dashboard";
             lblPageSubHeading.Visible = false;
-
             // 
             // AdminDashboardForm
             // 

@@ -1,6 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using BusTicket.Data.Entities;
-
 namespace BusTicketBooking.API.DTOs;
 
 public record ServiceResult<T>(
@@ -11,7 +9,7 @@ public record ServiceResult<T>(
 );
 
 public record AdminUserDto(
-    int Id,
+    string Id,
     string UserCode,
     string FullName,
     string Username,
@@ -21,20 +19,7 @@ public record AdminUserDto(
     string Role,
     string Status,
     DateTime CreatedAt
-)
-{
-    public static AdminUserDto FromEntity(User entity) => new(
-        entity.Id,
-        entity.UserCode,
-        entity.FullName,
-        entity.Username,
-        entity.Email,
-        entity.Phone,
-        entity.Address,
-        entity.Role,
-        entity.Status,
-        entity.CreatedAt);
-}
+);
 
 public class CreateUserDto
 {
@@ -94,6 +79,35 @@ public class UpdateUserDto
     public string? ConfirmNewPassword { get; set; }
 }
 
+/// <summary>Fields required to register a passenger from the ticket counter.</summary>
+public sealed record CreatePassengerRequest
+{
+    [Required, StringLength(100, MinimumLength = 2)]
+    public required string FullName { get; init; }
+
+    [Required, EmailAddress, StringLength(254)]
+    public required string Email { get; init; }
+
+    [Required, StringLength(20, MinimumLength = 7)]
+    public required string Phone { get; init; }
+
+    [Required, MinLength(6)]
+    public required string Password { get; init; }
+}
+
+/// <summary>Editable contact fields for an existing passenger profile.</summary>
+public sealed record UpdatePassengerRequest
+{
+    [Required, StringLength(100, MinimumLength = 2)]
+    public required string FullName { get; init; }
+
+    [Required, EmailAddress, StringLength(254)]
+    public required string Email { get; init; }
+
+    [Required, StringLength(20, MinimumLength = 7)]
+    public required string Phone { get; init; }
+}
+
 public class ResetPasswordDto
 {
     [Required]
@@ -109,3 +123,25 @@ public record UserSummaryDto(
     int InactiveUsers,
     Dictionary<string, int> ByRole
 );
+
+public sealed record ProfileDetailsDto(
+    string Id,
+    string FullName,
+    string Username,
+    string Email,
+    string Phone,
+    string Role,
+    string Status,
+    DateTime CreatedAt
+);
+
+public sealed class UpdateProfileDto
+{
+    [Required]
+    [StringLength(100, MinimumLength = 2)]
+    public string FullName { get; set; } = string.Empty;
+
+    [Required]
+    [StringLength(20, MinimumLength = 7)]
+    public string Phone { get; set; } = string.Empty;
+}

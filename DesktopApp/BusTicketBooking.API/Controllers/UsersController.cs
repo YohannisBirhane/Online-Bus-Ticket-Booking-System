@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using BusTicket.Data.Entities;
 using BusTicketBooking.API.DTOs;
 using BusTicketBooking.API.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -48,6 +49,34 @@ public class UsersController(IUserService userService) : ControllerBase
         return result.Success ? Ok(result.Data) : StatusCode(result.StatusCode, new { message = result.Message });
     }
 
+    [HttpGet("me")]
+    [Authorize]
+    public async Task<IActionResult> GetProfileDetails()
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized();
+        }
+
+        var result = await userService.GetProfileDetailsAsync(userId);
+        return result.Success ? Ok(result.Data) : StatusCode(result.StatusCode, new { message = result.Message });
+    }
+
+    [HttpPut("me")]
+    [Authorize]
+    public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileDto dto)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized();
+        }
+
+        var result = await userService.UpdateProfileAsync(userId, dto);
+        return result.Success ? Ok(result.Data) : StatusCode(result.StatusCode, new { message = result.Message });
+    }
+
     [HttpPost("change-password")]
     [Authorize]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordDto dto)
@@ -63,12 +92,19 @@ public class UsersController(IUserService userService) : ControllerBase
     }
 
     [HttpGet]
-    [Authorize(Roles = "Administrator")]
+    [Authorize(Roles = "Administrator,Ticket Officer")]
     public async Task<ActionResult<IReadOnlyList<AdminUserDto>>> GetAll(
         [FromQuery] string? role = null,
         [FromQuery] string? status = null,
-        [FromQuery] string? search = null) =>
-        Ok(await userService.GetAllUsersAsync(role, status, search));
+        [FromQuery] string? search = null)
+    {
+        if (User.IsInRole(UserRoles.TicketOfficer))
+        {
+            role = UserRoles.Passenger;
+        }
+
+        return Ok(await userService.GetAllUsersAsync(role, status, search));
+    }
 
     [HttpGet("summary")]
     [Authorize(Roles = "Administrator")]

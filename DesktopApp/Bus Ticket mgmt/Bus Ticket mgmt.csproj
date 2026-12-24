@@ -10,12 +10,4 @@
     <NoWarn>$(NoWarn);WFO1000</NoWarn>
   </PropertyGroup>
 
-  <ItemGroup>
-    <None Update="Resources\**">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <EmbeddedResource Remove="Forms\AdminDashboardForm.*.resx" />
-    <None Include="Forms\AdminDashboardForm.*.resx" />
-  </ItemGroup>
-
 </Project>

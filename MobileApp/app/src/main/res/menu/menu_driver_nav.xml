@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_driver_trips"
+        android:icon="@drawable/ic_nav_trips"
+        android:title="Trips" />
+    <item
+        android:id="@+id/nav_driver_lineup"
+        android:icon="@drawable/ic_nav_lineup"
+        android:title="Lineup" />
+    <item
+        android:id="@+id/nav_driver_notifications"
+        android:icon="@drawable/ic_nav_notifications"
+        android:title="Alerts" />
+    <item
+        android:id="@+id/nav_driver_feedback"
+        android:icon="@drawable/ic_nav_feedback"
+        android:title="Feedback" />
+    <item
+        android:id="@+id/nav_driver_profile"
+        android:icon="@drawable/ic_nav_profile"
+        android:title="Profile" />
+</menu>

@@ -37,7 +37,7 @@ can connect to the database and insert into dbo.Roles and dbo.Users.
 ------------------------------
 
 The default connection string in
-BusBooking.Api\appsettings.json targets:
+DesktopApp\BusBooking.Api\appsettings.json targets:
 
   (localdb)\MSSQLLocalDB
   Database: BusTicketManagementDB
@@ -50,7 +50,7 @@ database permissions.
 To create the initial Admin and Driver users, run this once from the
 repository root in an interactive PowerShell terminal:
 
-  dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj -- --seed-staff
+  dotnet run --project .\DesktopApp\BusBooking.Api\BusBooking.Api.csproj -- --seed-staff
 
 The local prompt requests their names, emails, Ethiopian phone numbers, and
 passwords. Password input is hidden; only password hashes are stored. It also
@@ -60,7 +60,7 @@ command exits after creating both accounts; then start the API normally.
 
 Open PowerShell at the repository root and run:
 
-  dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj
+  dotnet run --project .\DesktopApp\BusBooking.Api\BusBooking.Api.csproj
 
 Keep this PowerShell window open while testing. On the PC, open:
 
@@ -132,3 +132,40 @@ In short, the API—not the phone—uses SQL Server access, and ADB reverse carr
 
 
 run dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj
+
+
+
+
+
+You can do both steps directly inside Android Studio's Terminal (click the Terminal tab at the bottom of Android Studio):
+
+Step 1: Start the .NET API on your PC
+
+In the Android Studio Terminal (you can open a tab with +), run:
+
+powershell
+dotnet run --project "c:\Users\b\Desktop\Online-Bus-Ticket-Booking-System\BusBooking.Api\BusBooking.Api.csproj" --no-launch-profile
+
+Wait until you see: Bus booking API listening on http://0.0.0.0:5000. (Leave this terminal tab open while using the app.)
+
+Step 2: Forward port 5000 with adb reverse
+Make sure your phone is connected in Android Studio (via USB debugging or Wireless debugging).
+Click + in Android Studio's Terminal to open a second terminal tab.
+Run your SDK's adb.exe (your local.properties shows your SDK is at C:\Androisstudio):
+powershell
+& "C:\Androisstudio\platform-tools\adb.exe" devices
+& "C:\Androisstudio\platform-tools\adb.exe" reverse tcp:5000 tcp:5000
+Confirm the forwarding is active:
+powershell
+& "C:\Androisstudio\platform-tools\adb.exe" reverse --list
+
+You should see tcp:5000 tcp:5000.
+
+(Note: If you unplug your phone or reconnect wireless debugging, re-run the adb reverse tcp:5000 tcp:5000 command. If you are using an Android Emulator instead of a real phone, adb reverse tcp:5000 tcp:5000 also works the same way.)
+
+
+Whenever you connect a new phone or launch another emulator, run this command in PowerShell to enable port forwarding for all attached devices at once:
+$devices = (adb devices | Select-String -Pattern "\tdevice$").Line -replace "\tdevice", ""
+foreach ($dev in $devices) {
+    adb -s $dev reverse tcp:5000 tcp:5000
+}

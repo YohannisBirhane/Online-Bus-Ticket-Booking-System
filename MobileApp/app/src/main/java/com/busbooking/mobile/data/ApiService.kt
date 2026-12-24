@@ -1,18 +1,38 @@
 package com.busbooking.mobile.data
 
+import com.busbooking.mobile.model.BasicApiResponse
+import com.busbooking.mobile.model.BatchReservationResponse
+import com.busbooking.mobile.model.BatchSimulatePaymentRequest
+import com.busbooking.mobile.model.ChangePasswordRequest
+import com.busbooking.mobile.model.CheckInDriverRequest
 import com.busbooking.mobile.model.CreateTripRequest
 import com.busbooking.mobile.model.DriverDashboard
 import com.busbooking.mobile.model.DriverTrip
+import com.busbooking.mobile.model.FeedbackBoardResponse
+import com.busbooking.mobile.model.FeedbackItemResponse
+import com.busbooking.mobile.model.ForgotPasswordRequest
+import com.busbooking.mobile.model.LineupManagerDashboardResponse
 import com.busbooking.mobile.model.LoginRequest
 import com.busbooking.mobile.model.LoginResponse
+import com.busbooking.mobile.model.NotificationBoardResponse
 import com.busbooking.mobile.model.PassengerSignUpRequest
+import com.busbooking.mobile.model.PassengerTicketResponse
 import com.busbooking.mobile.model.PassengerTrip
 import com.busbooking.mobile.model.ProfileResponse
 import com.busbooking.mobile.model.ProfileUpdateRequest
 import com.busbooking.mobile.model.ReservationResponse
 import com.busbooking.mobile.model.ReserveSeatRequest
+import com.busbooking.mobile.model.ReserveSeatsBatchRequest
+import com.busbooking.mobile.model.ResetPasswordWithCodeRequest
+import com.busbooking.mobile.model.RouteOptionResponse
+import com.busbooking.mobile.model.SendFeedbackRequest
 import com.busbooking.mobile.model.SignUpResponse
 import com.busbooking.mobile.model.SimulatePaymentRequest
+import com.busbooking.mobile.model.TicketVerificationResponse
+import com.busbooking.mobile.model.UpdateTripStatusRequest
+import com.busbooking.mobile.model.VerifyTicketRequest
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -20,6 +40,7 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -31,6 +52,17 @@ interface ApiService {
 
     @POST("api/auth/login")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
+
+    @POST("api/auth/forgot-password")
+    suspend fun forgotPassword(@Body request: ForgotPasswordRequest): Response<BasicApiResponse>
+
+    @POST("api/auth/reset-password")
+    suspend fun resetPasswordWithCode(@Body request: ResetPasswordWithCodeRequest): Response<BasicApiResponse>
+
+    @GET("api/routes")
+    suspend fun getRoutes(
+        @Header("Authorization") authorization: String
+    ): Response<List<RouteOptionResponse>>
 
     @GET("api/driver/dashboard")
     suspend fun getDriverDashboard(
@@ -49,6 +81,74 @@ interface ApiService {
         @Path("tripId") tripId: String
     ): Response<Unit>
 
+    @POST("api/driver/tickets/verify")
+    suspend fun verifyTicket(
+        @Header("Authorization") authorization: String,
+        @Body request: VerifyTicketRequest
+    ): Response<TicketVerificationResponse>
+
+    @PATCH("api/driver/trips/{tripId}/status")
+    suspend fun updateTripStatus(
+        @Header("Authorization") authorization: String,
+        @Path("tripId") tripId: String,
+        @Body request: UpdateTripStatusRequest
+    ): Response<DriverTrip>
+
+    @GET("api/lineup/dashboard")
+    suspend fun getLineupManagerDashboard(
+        @Header("Authorization") authorization: String
+    ): Response<LineupManagerDashboardResponse>
+
+    @POST("api/lineup/checkin")
+    suspend fun checkInDriverToLineup(
+        @Header("Authorization") authorization: String,
+        @Body request: CheckInDriverRequest
+    ): Response<LineupManagerDashboardResponse>
+
+    @DELETE("api/lineup/{lineupId}")
+    suspend fun removeDriverFromLineup(
+        @Header("Authorization") authorization: String,
+        @Path("lineupId") lineupId: Long
+    ): Response<LineupManagerDashboardResponse>
+
+    @GET("api/notifications")
+    suspend fun getNotifications(
+        @Header("Authorization") authorization: String
+    ): Response<NotificationBoardResponse>
+
+    @PUT("api/notifications/{notificationId}/read")
+    suspend fun markNotificationRead(
+        @Header("Authorization") authorization: String,
+        @Path("notificationId") notificationId: Long
+    ): Response<Unit>
+
+    @PUT("api/notifications/read-all")
+    suspend fun markAllNotificationsRead(
+        @Header("Authorization") authorization: String
+    ): Response<Unit>
+
+    @DELETE("api/notifications/{notificationId}")
+    suspend fun deleteNotification(
+        @Header("Authorization") authorization: String,
+        @Path("notificationId") notificationId: Long
+    ): Response<Unit>
+
+    @DELETE("api/notifications")
+    suspend fun deleteAllNotifications(
+        @Header("Authorization") authorization: String
+    ): Response<Unit>
+
+    @GET("api/feedback")
+    suspend fun getFeedbackBoard(
+        @Header("Authorization") authorization: String
+    ): Response<FeedbackBoardResponse>
+
+    @POST("api/feedback")
+    suspend fun sendFeedback(
+        @Header("Authorization") authorization: String,
+        @Body request: SendFeedbackRequest
+    ): Response<FeedbackItemResponse>
+
     @GET("api/passenger/trips")
     suspend fun getPassengerTrips(
         @Header("Authorization") authorization: String
@@ -61,12 +161,36 @@ interface ApiService {
         @Body request: ReserveSeatRequest
     ): Response<ReservationResponse>
 
+    @POST("api/passenger/trips/{tripId}/reservations/batch")
+    suspend fun reserveSeatsBatch(
+        @Header("Authorization") authorization: String,
+        @Path("tripId") tripId: String,
+        @Body request: ReserveSeatsBatchRequest
+    ): Response<BatchReservationResponse>
+
     @POST("api/passenger/reservations/{reservationId}/simulate-payment")
     suspend fun simulatePayment(
         @Header("Authorization") authorization: String,
         @Path("reservationId") reservationId: String,
         @Body request: SimulatePaymentRequest
     ): Response<ReservationResponse>
+
+    @POST("api/passenger/reservations/batch/simulate-payment")
+    suspend fun simulatePaymentBatch(
+        @Header("Authorization") authorization: String,
+        @Body request: BatchSimulatePaymentRequest
+    ): Response<BatchReservationResponse>
+
+    @GET("api/passenger/tickets")
+    suspend fun getPassengerTickets(
+        @Header("Authorization") authorization: String
+    ): Response<List<PassengerTicketResponse>>
+
+    @DELETE("api/passenger/tickets/{ticketId}")
+    suspend fun deletePassengerTicket(
+        @Header("Authorization") authorization: String,
+        @Path("ticketId") ticketId: String
+    ): Response<Unit>
 
     @GET("api/profile")
     suspend fun getProfile(
@@ -79,12 +203,27 @@ interface ApiService {
         @Body request: ProfileUpdateRequest
     ): Response<ProfileResponse>
 
+    @PUT("api/profile/password")
+    suspend fun changePassword(
+        @Header("Authorization") authorization: String,
+        @Body request: ChangePasswordRequest
+    ): Response<Unit>
+
     companion object {
-        private const val BASE_URL = "http://127.0.0.1:5000/"
+        private const val BASE_URL = "http://127.0.0.1:5014/"
 
         fun create(): ApiService {
+            val okHttpClient = OkHttpClient.Builder()
+                .addInterceptor(com.busbooking.mobile.network.AuthInterceptor())
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(true)
+                .build()
+
             val retrofit = Retrofit.Builder()
                 .baseUrl(BASE_URL)
+                .client(okHttpClient)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build()
             return retrofit.create(ApiService::class.java)

@@ -1,141 +1,130 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using Bus_Ticket_mgmt.Models;
+using Bus_Ticket_mgmt.Services;
 
 namespace Bus_Ticket_mgmt.Data
 {
     public static class TripScheduleStore
     {
-        private static readonly List<TripSchedule> _trips = new List<TripSchedule>();
-
-        static TripScheduleStore()
-        {
-            DateTime today = DateTime.Today;
-
-            _trips.Add(new TripSchedule("TRP-101", "RT001", "Addis Ababa ➔ Bahir Dar", "3-ET-A48120", "Dawit Alemu", today, "06:00 AM", "02:30 PM", "Gate 01", 51, 49, 1150.0m, "On Route", "Northern highway express service."));
-            _trips.Add(new TripSchedule("TRP-102", "RT002", "Addis Ababa ➔ Hawassa", "3-ET-B92015", "Bekele Tadesse", today, "07:30 AM", "11:30 AM", "Gate 02", 51, 51, 650.0m, "Departed", "South corridor expressway route."));
-            _trips.Add(new TripSchedule("TRP-103", "RT003", "Addis Ababa ➔ Gondar", "3-ET-C11840", "Henok Girma", today, "08:00 AM", "07:00 PM", "Gate 03", 51, 42, 1450.0m, "Boarding", "Extended scenic historical tour route."));
-            _trips.Add(new TripSchedule("TRP-104", "RT004", "Addis Ababa ➔ Dire Dawa", "3-ET-D77230", "Yared Solomon", today, "09:30 AM", "05:00 PM", "Gate 04", 49, 38, 950.0m, "Scheduled", "Eastern commercial highway express."));
-            _trips.Add(new TripSchedule("TRP-105", "RT005", "Mekelle ➔ Addis Ababa", "3-ET-E55092", "Fitsum Berhe", today, "10:00 AM", "10:30 PM", "Gate 05", 51, 47, 1600.0m, "Scheduled", "Northern artery route."));
-            _trips.Add(new TripSchedule("TRP-106", "RT006", "Jimma ➔ Addis Ababa", "3-ET-F63101", "Tariku Kebede", today, "11:15 AM", "04:45 PM", "Gate 06", 49, 33, 750.0m, "Scheduled", "Coffee belt scenic transport."));
-        }
-
-        public static List<TripSchedule> GetAll() => _trips.ToList();
+        public static List<TripSchedule> GetAll() =>
+            (ApiStoreRuntime.Wait(ApiStoreRuntime.Client.GetTripsAsync()) ?? new List<ApiTripDto>())
+            .Select(Map).ToList();
 
         public static TripSchedule? GetById(string id) =>
-            _trips.FirstOrDefault(t => t.TripId.Equals(id, StringComparison.OrdinalIgnoreCase));
+            GetAll().FirstOrDefault(trip => trip.TripId.Equals(id, StringComparison.OrdinalIgnoreCase));
 
         public static bool Add(TripSchedule trip, out string error)
         {
-            if (trip == null)
+            try
             {
-                error = "Trip data is empty.";
+                var saved = ApiStoreRuntime.Wait(ApiStoreRuntime.Client.CreateTripAsync(ToDto(trip)));
+                if (saved != null) trip.TripId = saved.TripCode;
+                error = string.Empty;
+                return saved != null;
+            }
+            catch (HttpRequestException ex)
+            {
+                error = ex.Message;
                 return false;
             }
-
-            if (string.IsNullOrWhiteSpace(trip.TripId))
-            {
-                trip.TripId = GenerateNextId();
-            }
-
-            // Conflict prevention: check if bus is already scheduled at the same time
-            var busConflict = _trips.FirstOrDefault(t => t.DepartureDate.Date == trip.DepartureDate.Date &&
-                                                         t.DepartureTime.Equals(trip.DepartureTime, StringComparison.OrdinalIgnoreCase) &&
-                                                         t.BusPlate.Equals(trip.BusPlate, StringComparison.OrdinalIgnoreCase) &&
-                                                         t.Status != "Cancelled" && t.Status != "Completed");
-            if (busConflict != null)
-            {
-                error = $"Bus '{trip.BusPlate}' is already assigned to trip {busConflict.TripId} at {trip.DepartureTime}.";
-                return false;
-            }
-
-            // Conflict prevention: check if driver is already scheduled at the same time
-            var driverConflict = _trips.FirstOrDefault(t => t.DepartureDate.Date == trip.DepartureDate.Date &&
-                                                            t.DepartureTime.Equals(trip.DepartureTime, StringComparison.OrdinalIgnoreCase) &&
-                                                            t.DriverName.Equals(trip.DriverName, StringComparison.OrdinalIgnoreCase) &&
-                                                            t.Status != "Cancelled" && t.Status != "Completed");
-            if (driverConflict != null)
-            {
-                error = $"Driver '{trip.DriverName}' is already assigned to trip {driverConflict.TripId} at {trip.DepartureTime}.";
-                return false;
-            }
-
-            _trips.Insert(0, trip);
-            error = string.Empty;
-            return true;
         }
 
         public static bool Update(TripSchedule trip, out string error)
         {
-            var existing = GetById(trip.TripId);
-            if (existing == null)
+            try
             {
-                error = "Trip not found.";
+                var saved = ApiStoreRuntime.Wait(ApiStoreRuntime.Client.UpdateTripAsync(trip.TripId, ToDto(trip)));
+                error = saved == null ? "The API returned no updated trip." : string.Empty;
+                return saved != null;
+            }
+            catch (HttpRequestException ex)
+            {
+                error = ex.Message;
                 return false;
             }
+        }
 
-            existing.RouteName = trip.RouteName;
-            existing.BusPlate = trip.BusPlate;
-            existing.DriverName = trip.DriverName;
-            existing.DepartureDate = trip.DepartureDate;
-            existing.DepartureTime = trip.DepartureTime;
-            existing.EstimatedArrival = trip.EstimatedArrival;
-            existing.GateNumber = trip.GateNumber;
-            existing.TotalSeats = trip.TotalSeats;
-            existing.BookedSeats = trip.BookedSeats;
-            existing.Fare = trip.Fare;
-            existing.Status = trip.Status;
-            existing.Notes = trip.Notes;
+        public static bool UpdateStatus(string id, string status)
+        {
+            var updated = ApiStoreRuntime.Wait(ApiStoreRuntime.Client.UpdateTripStatusAsync(id, status));
+            return updated != null;
+        }
 
-            error = string.Empty;
+        public static bool Delete(string id)
+        {
+            ApiStoreRuntime.Wait(ApiStoreRuntime.Client.DeleteTripAsync(id));
             return true;
         }
 
-        public static bool UpdateStatus(string tripId, string newStatus)
-        {
-            var trip = GetById(tripId);
-            if (trip != null)
-            {
-                trip.Status = newStatus;
-                return true;
-            }
-            return false;
-        }
-
-        public static bool Delete(string tripId)
-        {
-            var trip = GetById(tripId);
-            if (trip != null)
-            {
-                _trips.Remove(trip);
-                return true;
-            }
-            return false;
-        }
-
-        public static string GenerateNextId()
-        {
-            int max = 100;
-            foreach (var t in _trips)
-            {
-                if (t.TripId.StartsWith("TRP-") && int.TryParse(t.TripId.Substring(4), out int n))
-                {
-                    if (n > max) max = n;
-                }
-            }
-            return $"TRP-{(max + 1)}";
-        }
+        public static string GenerateNextId() =>
+            BusStore.GenerateCode(GetAll().Select(trip => trip.TripId), "TRP-", 0);
 
         public static (int Total, int Scheduled, int Departed, int Delayed, int Completed) GetMetrics()
         {
+            var trips = GetAll();
             return (
-                _trips.Count,
-                _trips.Count(t => t.Status == "Scheduled" || t.Status == "Boarding"),
-                _trips.Count(t => t.Status == "Departed" || t.Status == "On Route"),
-                _trips.Count(t => t.Status == "Delayed"),
-                _trips.Count(t => t.Status == "Completed")
-            );
+                trips.Count,
+                trips.Count(trip => trip.Status is "Scheduled" or "Boarding"),
+                trips.Count(trip => trip.Status is "Departed" or "On Route"),
+                trips.Count(trip => trip.Status == "Delayed"),
+                trips.Count(trip => trip.Status == "Completed"));
+        }
+
+        private static TripSchedule Map(ApiTripDto dto) => new(
+            dto.TripCode,
+            dto.RouteCode,
+            dto.RouteName,
+            dto.BusPlateNumber,
+            dto.DriverName,
+            dto.DepartureDate,
+            dto.DepartureTime,
+            dto.EstimatedArrival,
+            dto.GateNumber,
+            dto.TotalSeats,
+            dto.BookedSeats,
+            dto.Fare,
+            dto.Status,
+            dto.Notes);
+
+        private static ApiTripDto ToDto(TripSchedule trip)
+        {
+            var route = RouteStore.GetById(trip.RouteId);
+            var driverName = trip.DriverName.Trim();
+            var driver = string.IsNullOrEmpty(driverName)
+                ? null
+                : UserStore.GetAll().FirstOrDefault(user =>
+                    user.Role.Equals("Driver", StringComparison.OrdinalIgnoreCase) &&
+                    user.Status.Equals("Active", StringComparison.OrdinalIgnoreCase) &&
+                    (user.FullName.Equals(driverName, StringComparison.OrdinalIgnoreCase) ||
+                     user.Username.Equals(driverName, StringComparison.OrdinalIgnoreCase)));
+            if (!string.IsNullOrEmpty(driverName) && driver == null)
+            {
+                throw new InvalidOperationException("The selected driver is not an active account in the database.");
+            }
+
+            return new ApiTripDto
+            {
+                TripCode = trip.TripId,
+                RouteCode = trip.RouteId,
+                RouteName = route?.RouteName ?? trip.RouteName,
+                Source = route?.Source ?? string.Empty,
+                Destination = route?.Destination ?? string.Empty,
+                BusPlateNumber = trip.BusPlate,
+                DriverName = driver?.FullName ?? string.Empty,
+                DriverUsername = driver?.Username,
+                DepartureDate = trip.DepartureDate,
+                DepartureTime = trip.DepartureTime,
+                EstimatedArrival = trip.EstimatedArrival,
+                GateNumber = trip.GateNumber,
+                TotalSeats = trip.TotalSeats,
+                BookedSeats = trip.BookedSeats,
+                Fare = trip.Fare,
+                Status = trip.Status,
+                Notes = trip.Notes
+            };
         }
     }
 }

@@ -4,6 +4,7 @@ namespace BusTicketBooking.API.DTOs;
 
 public class RegisterDto
 {
+    [StringLength(50, MinimumLength = 3)]
     public string? Username { get; set; }
     public string? FullName { get; set; }
 
@@ -19,7 +20,6 @@ public class RegisterDto
 
 public class LoginDto
 {
-    // Supports either Email (Mobile/Desktop) or Username (Slide pattern)
     public string? Email { get; set; }
     public string? Username { get; set; }
 
@@ -27,7 +27,7 @@ public class LoginDto
     public string Password { get; set; } = string.Empty;
 
     public string GetIdentifier() =>
-        !string.IsNullOrWhiteSpace(Email) ? Email.Trim() : (Username?.Trim() ?? string.Empty);
+        !string.IsNullOrWhiteSpace(Username) ? Username.Trim() : Email?.Trim() ?? string.Empty;
 }
 
 public class ChangePasswordDto
@@ -48,6 +48,13 @@ public class AuthResponseDto
     public string Message { get; set; } = string.Empty;
     public string? Token { get; set; }
     public UserAuthDto? User { get; set; }
+    public string? AccessToken { get; set; }
+    public DateTimeOffset? ExpiresAt { get; set; }
+    public string? UserId { get; set; }
+    public string? FullName { get; set; }
+    public string? Email { get; set; }
+    public string? PhoneNumber { get; set; }
+    public string? Role { get; set; }
 }
 
 public record UserAuthDto(
@@ -57,3 +64,28 @@ public record UserAuthDto(
     string? Phone,
     string Role
 );
+
+public class ForgotPasswordDto
+{
+    [Required]
+    [EmailAddress]
+    public string Email { get; set; } = string.Empty;
+}
+
+public class ResetPasswordWithCodeDto
+{
+    [Required]
+    [EmailAddress]
+    public string Email { get; set; } = string.Empty;
+
+    [Required]
+    public string Code { get; set; } = string.Empty;
+
+    [Required]
+    [MinLength(8, ErrorMessage = "Password must be at least 8 characters long.")]
+    public string NewPassword { get; set; } = string.Empty;
+
+    public string? ConfirmNewPassword { get; set; }
+}
+
+public record BasicApiResponse(bool Success, string Message);

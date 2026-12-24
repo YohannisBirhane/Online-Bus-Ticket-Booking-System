@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Net.Http;
 using System.Windows.Forms;
 using Bus_Ticket_mgmt.Data;
 using Bus_Ticket_mgmt.Models;
@@ -12,17 +13,29 @@ namespace Bus_Ticket_mgmt.Forms
     {
         private readonly bool isEditMode = false;
         private readonly Booking? editingBooking = null;
+        private List<TripSchedule> availableTrips = new();
         private bool isInitializing = true;
+        private int _maxSeatsPerBooking = 5;
 
         public BookingDialogForm()
         {
             InitializeComponent();
             isEditMode = false;
+            LoadOperationalPolicies();
             SetupUI();
             PopulateDropdowns();
             GenerateNewBookingId();
-            RefreshSeatAvailability();
             isInitializing = false;
+            OnRouteChanged();
+        }
+
+        public BookingDialogForm(TripSchedule preselectedTrip) : this()
+        {
+            int idx = availableTrips.FindIndex(t => t.TripId.Equals(preselectedTrip.TripId, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0)
+            {
+                cmbRoute.SelectedIndex = idx;
+            }
         }
 
         public BookingDialogForm(Booking bookingToEdit)
@@ -30,11 +43,28 @@ namespace Bus_Ticket_mgmt.Forms
             InitializeComponent();
             isEditMode = true;
             editingBooking = bookingToEdit;
+            LoadOperationalPolicies();
             SetupUI();
             PopulateDropdowns();
             LoadBookingData(bookingToEdit);
-            RefreshSeatAvailability();
             isInitializing = false;
+            OnRouteChanged();
+        }
+
+        private void LoadOperationalPolicies()
+        {
+            try
+            {
+                var policies = ApiStoreRuntime.Wait(ApiStoreRuntime.Client.GetOperationalPoliciesAsync());
+                if (policies is { MaxSeatsPerBooking: > 0 })
+                {
+                    _maxSeatsPerBooking = policies.MaxSeatsPerBooking;
+                }
+            }
+            catch
+            {
+                _maxSeatsPerBooking = 5;
+            }
         }
 
         private void SetupUI()
@@ -81,14 +111,41 @@ namespace Bus_Ticket_mgmt.Forms
             // Save action
             btnSave.Click += (s, e) => SaveBooking();
 
-            // Seat selection changes trigger recalculations
+            // Seat selection changes trigger recalculations and prevent checking already-booked seats
             clbSeats.ItemCheck += (s, e) =>
             {
+                if (e.Index >= 0 && e.Index < clbSeats.Items.Count &&
+                    clbSeats.Items[e.Index]?.ToString()?.Contains("(Booked)") == true &&
+                    e.NewValue == CheckState.Checked)
+                {
+                    e.NewValue = CheckState.Unchecked;
+                    return;
+                }
+
                 this.BeginInvoke((MethodInvoker)delegate
                 {
                     UpdateCalculations();
                 });
             };
+
+            if (!isEditMode)
+            {
+                cmbPassengerName.Width = 212;
+                var btnQuickNewPassenger = new Button
+                {
+                    Text = "+ New",
+                    Location = new Point(241, 149),
+                    Size = new Size(64, 26),
+                    BackColor = Color.FromArgb(13, 94, 234),
+                    ForeColor = Color.White,
+                    FlatStyle = FlatStyle.Flat,
+                    Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                    Cursor = Cursors.Hand
+                };
+                btnQuickNewPassenger.FlatAppearance.BorderSize = 0;
+                btnQuickNewPassenger.Click += (_, _) => RegisterPassengerInline();
+                panelContent.Controls.Add(btnQuickNewPassenger);
+            }
 
             // Route change updates fare and seat availability
             cmbRoute.SelectedIndexChanged += (s, e) =>
@@ -113,13 +170,17 @@ namespace Bus_Ticket_mgmt.Forms
                     txtPassengerEmail.Text = user.Email;
                 }
             };
+            txtPassengerPhone.ReadOnly = true;
+            txtPassengerEmail.ReadOnly = true;
 
             // Fare change triggers total amount recalculation
             numFarePerSeat.ValueChanged += (s, e) => UpdateCalculations();
 
             // Status defaults
-            cmbBookingStatus.SelectedIndex = 0; // Confirmed
-            cmbPaymentStatus.SelectedIndex = 0; // Paid
+            cmbBookingStatus.SelectedItem = "Pending";
+            cmbBookingStatus.Enabled = false;
+            cmbPaymentStatus.SelectedItem = "Pending";
+            cmbPaymentStatus.Enabled = false;
             cmbDepartureTime.SelectedIndex = 0; // 06:00 AM
         }
 
@@ -127,6 +188,7 @@ namespace Bus_Ticket_mgmt.Forms
         {
             // 1. Passengers dropdown
             cmbPassengerName.Items.Clear();
+            cmbPassengerName.DropDownStyle = ComboBoxStyle.DropDownList;
             var passengers = UserStore.GetAll().Where(u => u.Role == "Passenger" && u.Status == "Active").ToList();
             foreach (var p in passengers)
             {
@@ -134,31 +196,54 @@ namespace Bus_Ticket_mgmt.Forms
             }
             cmbPassengerName.DisplayMember = "FullName";
 
-            // 2. Routes dropdown
+            // 2. Scheduled trips dropdown
             cmbRoute.Items.Clear();
-            var routes = RouteStore.GetAll().Where(r => r.Status == "Active").ToList();
-            foreach (var r in routes)
+            availableTrips = TripScheduleStore.GetAll()
+                .Where(trip =>
+                    (trip.Status == "Scheduled" && trip.DepartureDate.Date >= DateTime.Today) ||
+                    (isEditMode && editingBooking != null &&
+                      trip.RouteId == editingBooking.RouteId &&
+                      trip.DepartureDate.Date == editingBooking.TravelDate.Date &&
+                      trip.DepartureTime == editingBooking.DepartureTime &&
+                      trip.BusPlate == editingBooking.AssignedBus))
+                .OrderBy(trip => trip.DepartureDate)
+                .ThenBy(trip => trip.DepartureTime)
+                .ToList();
+            foreach (var trip in availableTrips)
             {
-                cmbRoute.Items.Add(r);
+                cmbRoute.Items.Add($"{trip.TripId}: {trip.RouteName} | {trip.DepartureDate:yyyy-MM-dd} {trip.DepartureTime} | {trip.BusPlate}");
             }
-            cmbRoute.DisplayMember = "RouteName";
 
             if (cmbRoute.Items.Count > 0)
             {
                 cmbRoute.SelectedIndex = 0;
             }
 
-            // 3. Buses dropdown
+            // Show only buses and departure times assigned to scheduled trips.
             cmbAssignedBus.Items.Clear();
-            var buses = BusStore.GetAll().Where(b => b.Status == "Active").ToList();
-            foreach (var b in buses)
+            foreach (var plate in availableTrips.Select(trip => trip.BusPlate).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                cmbAssignedBus.Items.Add($"{b.PlateNumber} - {b.FullModelName} ({b.Capacity} seats)");
+                cmbAssignedBus.Items.Add(plate);
             }
             if (cmbAssignedBus.Items.Count > 0)
             {
                 cmbAssignedBus.SelectedIndex = 0;
             }
+
+            cmbDepartureTime.Items.Clear();
+            foreach (var time in availableTrips.Select(trip => trip.DepartureTime).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                cmbDepartureTime.Items.Add(time);
+            }
+            if (cmbDepartureTime.Items.Count > 0)
+            {
+                cmbDepartureTime.SelectedIndex = 0;
+            }
+
+            dtpTravelDate.Enabled = false;
+            cmbAssignedBus.Enabled = false;
+            cmbDepartureTime.Enabled = false;
+            numFarePerSeat.Enabled = false;
         }
 
         private void GenerateNewBookingId()
@@ -168,27 +253,35 @@ namespace Bus_Ticket_mgmt.Forms
 
         private void OnRouteChanged()
         {
-            if (cmbRoute.SelectedItem is Route route)
+            var trip = GetSelectedTrip();
+            if (trip != null)
             {
-                numFarePerSeat.Value = route.BaseFare;
+                numFarePerSeat.Value = Math.Min(numFarePerSeat.Maximum, trip.Fare);
+                if (trip.DepartureDate.Date < dtpTravelDate.MinDate.Date)
+                {
+                    dtpTravelDate.MinDate = trip.DepartureDate.Date;
+                }
+                dtpTravelDate.Value = trip.DepartureDate.Date;
+
+                int timeIndex = cmbDepartureTime.FindStringExact(trip.DepartureTime);
+                if (timeIndex >= 0) cmbDepartureTime.SelectedIndex = timeIndex;
+                int busIndex = cmbAssignedBus.FindStringExact(trip.BusPlate);
+                if (busIndex >= 0) cmbAssignedBus.SelectedIndex = busIndex;
             }
             RefreshSeatAvailability();
         }
 
         private void RefreshSeatAvailability()
         {
-            string routeId = "";
-            if (cmbRoute.SelectedItem is Route r)
+            var selectedTrip = GetSelectedTrip();
+            if (selectedTrip == null)
             {
-                routeId = r.RouteId;
-            }
-            else if (editingBooking != null)
-            {
-                routeId = editingBooking.RouteId;
+                clbSeats.Items.Clear();
+                UpdateCalculations();
+                return;
             }
 
-            DateTime travelDate = dtpTravelDate.Value.Date;
-            var bookedSeats = BookingStore.GetBookedSeats(routeId, travelDate, editingBooking?.BookingId);
+            var bookedSeats = BookingStore.GetBookedSeats(selectedTrip.TripId, editingBooking?.BookingId);
 
             // Remember user's currently selected seats
             var previouslyChecked = new HashSet<int>();
@@ -206,9 +299,7 @@ namespace Bus_Ticket_mgmt.Forms
             clbSeats.BeginUpdate();
             clbSeats.Items.Clear();
 
-            // Bus capacity: default 49 seats
-            int capacity = 49;
-            for (int seat = 1; seat <= capacity; seat++)
+            for (int seat = 1; seat <= selectedTrip.TotalSeats; seat++)
             {
                 bool isTaken = bookedSeats.Contains(seat);
                 string displayText = isTaken ? $"Seat {seat:D2} (Booked)" : $"Seat {seat:D2}";
@@ -227,6 +318,12 @@ namespace Bus_Ticket_mgmt.Forms
             clbSeats.EndUpdate();
 
             UpdateCalculations();
+        }
+
+        private TripSchedule? GetSelectedTrip()
+        {
+            int index = cmbRoute.SelectedIndex;
+            return index >= 0 && index < availableTrips.Count ? availableTrips[index] : null;
         }
 
         private void UpdateCalculations()
@@ -274,23 +371,25 @@ namespace Bus_Ticket_mgmt.Forms
         private void LoadBookingData(Booking b)
         {
             txtBookingId.Text = b.BookingId;
-            cmbPassengerName.Text = b.PassengerName;
-            txtPassengerPhone.Text = b.PassengerPhone;
-            txtPassengerEmail.Text = b.PassengerEmail;
-
-            // Route matching
-            for (int i = 0; i < cmbRoute.Items.Count; i++)
+            var passenger = cmbPassengerName.Items.Cast<User>()
+                .FirstOrDefault(user => user.Email.Equals(b.PassengerEmail, StringComparison.OrdinalIgnoreCase));
+            if (passenger != null)
             {
-                if (cmbRoute.Items[i] is Route r && r.RouteId == b.RouteId)
+                cmbPassengerName.SelectedItem = passenger;
+            }
+
+            // Match the exact scheduled trip associated with the booking.
+            for (int i = 0; i < availableTrips.Count; i++)
+            {
+                var trip = availableTrips[i];
+                if (trip.RouteId == b.RouteId &&
+                    trip.DepartureDate.Date == b.TravelDate.Date &&
+                    trip.DepartureTime == b.DepartureTime &&
+                    trip.BusPlate == b.AssignedBus)
                 {
                     cmbRoute.SelectedIndex = i;
                     break;
                 }
-            }
-
-            if (cmbRoute.SelectedIndex == -1 && !string.IsNullOrEmpty(b.RouteName))
-            {
-                cmbRoute.Text = b.RouteName;
             }
 
             if (b.TravelDate >= dtpTravelDate.MinDate)
@@ -303,8 +402,10 @@ namespace Bus_Ticket_mgmt.Forms
                 dtpTravelDate.Value = b.TravelDate;
             }
 
-            cmbDepartureTime.SelectedItem = b.DepartureTime;
-            cmbAssignedBus.Text = b.AssignedBus;
+            int timeIndex = cmbDepartureTime.FindStringExact(b.DepartureTime);
+            if (timeIndex >= 0) cmbDepartureTime.SelectedIndex = timeIndex;
+            int busIndex = cmbAssignedBus.FindStringExact(b.AssignedBus);
+            if (busIndex >= 0) cmbAssignedBus.SelectedIndex = busIndex;
             numFarePerSeat.Value = b.FarePerSeat;
             cmbBookingStatus.SelectedItem = b.BookingStatus;
             cmbPaymentStatus.SelectedItem = b.PaymentStatus;
@@ -321,7 +422,11 @@ namespace Bus_Ticket_mgmt.Forms
             cmbPassengerName.Text = "";
             txtPassengerPhone.Text = "";
             txtPassengerEmail.Text = "";
-            dtpTravelDate.Value = DateTime.Today;
+            var selectedTrip = GetSelectedTrip();
+            if (selectedTrip != null)
+            {
+                dtpTravelDate.Value = selectedTrip.DepartureDate.Date;
+            }
             txtNotes.Text = "";
 
             for (int i = 0; i < clbSeats.Items.Count; i++)
@@ -334,14 +439,24 @@ namespace Bus_Ticket_mgmt.Forms
         private void SaveBooking()
         {
             string bookingId = txtBookingId.Text.Trim();
-            string passengerName = cmbPassengerName.Text.Trim();
-            string phone = txtPassengerPhone.Text.Trim();
-            string email = txtPassengerEmail.Text.Trim();
+            if (cmbPassengerName.SelectedItem is not User passenger)
+            {
+                MessageBox.Show("Select a registered passenger. Register new passengers from Passenger Management.",
+                    "Passenger Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cmbPassengerName.Focus();
+                return;
+            }
+            string passengerName = passenger.FullName;
+            string phone = passenger.Phone;
+            string email = passenger.Email;
             string bookingStatus = cmbBookingStatus.SelectedItem?.ToString() ?? "Confirmed";
             string paymentStatus = cmbPaymentStatus.SelectedItem?.ToString() ?? "Paid";
-            string departureTime = cmbDepartureTime.SelectedItem?.ToString() ?? "06:00 AM";
-            string assignedBus = cmbAssignedBus.SelectedItem?.ToString() ?? cmbAssignedBus.Text.Trim();
-            if (string.IsNullOrEmpty(assignedBus)) assignedBus = "ET-3-4812 (Scania Touring)";
+
+            if (bookingStatus.Equals("Cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show("Use the booking cancellation action to cancel a booking.", "Cancellation Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
 
             // 1. Validation
             if (string.IsNullOrWhiteSpace(bookingId))
@@ -358,31 +473,18 @@ namespace Bus_Ticket_mgmt.Forms
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(passengerName))
+            var selectedTrip = GetSelectedTrip();
+            if (selectedTrip == null)
             {
-                MessageBox.Show("Please enter or select a Passenger Name.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                cmbPassengerName.Focus();
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(phone))
-            {
-                MessageBox.Show("Passenger contact phone number is required.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtPassengerPhone.Focus();
-                return;
-            }
-
-            Route? selectedRoute = cmbRoute.SelectedItem as Route;
-            if (selectedRoute == null)
-            {
-                MessageBox.Show("Please select an available Route / Trip.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Select a scheduled trip from the database.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 cmbRoute.Focus();
                 return;
             }
 
-            if (selectedRoute.Status != "Active")
+            var selectedRoute = RouteStore.GetById(selectedTrip.RouteId);
+            if (selectedRoute == null || selectedRoute.Status != "Active")
             {
-                MessageBox.Show($"The selected route '{selectedRoute.RouteName}' is Inactive and cannot accept new bookings.", "Route Inactive", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("The route for the selected trip is unavailable or inactive.", "Route Inactive", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 cmbRoute.Focus();
                 return;
             }
@@ -391,6 +493,12 @@ namespace Bus_Ticket_mgmt.Forms
             if (selectedSeats.Count == 0)
             {
                 MessageBox.Show("Please select at least one available seat to reserve.", "Seat Selection Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                clbSeats.Focus();
+                return;
+            }
+            if (selectedSeats.Count > _maxSeatsPerBooking)
+            {
+                MessageBox.Show($"System booking policy allows a maximum of {_maxSeatsPerBooking} seat(s) per booking.", "Seat Limit Exceeded", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 clbSeats.Focus();
                 return;
             }
@@ -403,7 +511,7 @@ namespace Bus_Ticket_mgmt.Forms
             }
 
             // Conflict Check: Double-check that none of the chosen seats have been booked in the meantime
-            var currentlyBooked = BookingStore.GetBookedSeats(selectedRoute.RouteId, dtpTravelDate.Value.Date, isEditMode ? editingBooking?.BookingId : null);
+            var currentlyBooked = BookingStore.GetBookedSeats(selectedTrip.TripId, isEditMode ? editingBooking?.BookingId : null);
             var conflictingSeats = selectedSeats.Where(s => currentlyBooked.Contains(s)).ToList();
             if (conflictingSeats.Count > 0)
             {
@@ -423,9 +531,9 @@ namespace Bus_Ticket_mgmt.Forms
                 editingBooking.RouteName = selectedRoute.RouteName;
                 editingBooking.Source = selectedRoute.Source;
                 editingBooking.Destination = selectedRoute.Destination;
-                editingBooking.TravelDate = dtpTravelDate.Value.Date;
-                editingBooking.DepartureTime = departureTime;
-                editingBooking.AssignedBus = assignedBus;
+                editingBooking.TravelDate = selectedTrip.DepartureDate.Date;
+                editingBooking.DepartureTime = selectedTrip.DepartureTime;
+                editingBooking.AssignedBus = selectedTrip.BusPlate;
                 editingBooking.Seats = selectedSeats;
                 editingBooking.FarePerSeat = numFarePerSeat.Value;
                 editingBooking.TotalAmount = numFarePerSeat.Value * selectedSeats.Count;
@@ -433,7 +541,21 @@ namespace Bus_Ticket_mgmt.Forms
                 editingBooking.PaymentStatus = paymentStatus;
                 editingBooking.Notes = txtNotes.Text.Trim();
 
-                BookingStore.Update(editingBooking);
+                try
+                {
+                    if (!BookingStore.Update(editingBooking))
+                    {
+                        MessageBox.Show("The API did not confirm the booking update.", "Update Failed",
+                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+                }
+                catch (HttpRequestException ex)
+                {
+                    MessageBox.Show(ex.Message, "Booking Update Failed",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
                 MessageBox.Show($"Booking '{editingBooking.BookingId}' for {passengerName} has been successfully updated!\n\nSeats: {editingBooking.SeatNumbersDisplay}\nTotal: {editingBooking.TotalAmount:N2} ETB", "Booking Updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             else
@@ -447,9 +569,9 @@ namespace Bus_Ticket_mgmt.Forms
                     selectedRoute.RouteName,
                     selectedRoute.Source,
                     selectedRoute.Destination,
-                    dtpTravelDate.Value.Date,
-                    departureTime,
-                    assignedBus,
+                    selectedTrip.DepartureDate.Date,
+                    selectedTrip.DepartureTime,
+                    selectedTrip.BusPlate,
                     selectedSeats,
                     numFarePerSeat.Value,
                     bookingStatus,
@@ -457,12 +579,56 @@ namespace Bus_Ticket_mgmt.Forms
                     txtNotes.Text.Trim()
                 );
 
-                BookingStore.Add(newBooking);
+                try
+                {
+                    BookingStore.Add(newBooking);
+                }
+                catch (HttpRequestException ex)
+                {
+                    MessageBox.Show(ex.Message, "Booking Creation Failed",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
                 MessageBox.Show($"Booking '{newBooking.BookingId}' created successfully for {passengerName}!\n\nRoute: {newBooking.FullRouteDisplay}\nSeats: {newBooking.SeatNumbersDisplay}\nTotal Fare: {newBooking.TotalAmount:N2} ETB ({paymentStatus})", "Booking Confirmed", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
 
             this.DialogResult = DialogResult.OK;
             this.Close();
+        }
+
+        private void RegisterPassengerInline()
+        {
+            using var dialog = new PassengerDialogForm();
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+            try
+            {
+                var passenger = dialog.Passenger;
+                UserStore.Add(passenger);
+
+                cmbPassengerName.Items.Clear();
+                var passengers = UserStore.GetAll()
+                    .Where(u => u.Role == "Passenger" && u.Status == "Active")
+                    .ToList();
+                foreach (var p in passengers)
+                {
+                    cmbPassengerName.Items.Add(p);
+                }
+                cmbPassengerName.DisplayMember = "FullName";
+
+                var created = passengers.FirstOrDefault(u =>
+                    u.Email.Equals(passenger.Email, StringComparison.OrdinalIgnoreCase));
+                if (created != null)
+                {
+                    cmbPassengerName.SelectedItem = created;
+                    txtPassengerPhone.Text = created.Phone;
+                    txtPassengerEmail.Text = created.Email;
+                }
+            }
+            catch (HttpRequestException ex)
+            {
+                MessageBox.Show(ex.Message, "Passenger Registration Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)

@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
+using System.Net.Http;
 using System.Windows.Forms;
 using Bus_Ticket_mgmt.Data;
 using Bus_Ticket_mgmt.Models;
+using Bus_Ticket_mgmt.Services;
 
 namespace Bus_Ticket_mgmt.Forms
 {
@@ -21,7 +25,36 @@ namespace Bus_Ticket_mgmt.Forms
             _isEditMode = busToEdit != null;
 
             InitializeFormMode();
+            LoadDrivers();
             SetupEvents();
+        }
+
+        private void LoadDrivers()
+        {
+            var allDrivers = ApiStoreRuntime.Wait(ApiStoreRuntime.Client.GetActiveDriversAsync()) ?? new();
+            var assignedDriverEmails = BusStore.GetAll()
+                .Where(bus => !string.IsNullOrWhiteSpace(bus.DriverEmail) &&
+                              (_existingBus is null || !bus.BusId.Equals(_existingBus.BusId, StringComparison.OrdinalIgnoreCase)))
+                .Select(bus => bus.DriverEmail.Trim())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var availableDrivers = allDrivers
+                .Where(driver => !assignedDriverEmails.Contains(driver.Email.Trim()))
+                .ToList();
+
+            cmbDriver.DisplayMember = nameof(ApiUserDto.FullName);
+            cmbDriver.ValueMember = nameof(ApiUserDto.Email);
+            cmbDriver.DataSource = availableDrivers;
+            if (_existingBus is not null && !string.IsNullOrWhiteSpace(_existingBus.DriverEmail))
+            {
+                cmbDriver.SelectedValue = _existingBus.DriverEmail;
+            }
+            if (availableDrivers.Count == 0)
+            {
+                lblDriver.Text = allDrivers.Count == 0
+                    ? "Assigned Driver (create one first)"
+                    : "Assigned Driver (all active drivers already have a bus)";
+            }
         }
 
         private void InitializeFormMode()
@@ -121,6 +154,7 @@ namespace Bus_Ticket_mgmt.Forms
             int capacity = (int)numCapacity.Value;
             DateTime regDate = dtpRegDate.Value;
             string regInfo = txtRegInfo.Text.Trim();
+            string driverEmail = cmbDriver.SelectedValue?.ToString() ?? string.Empty;
             string status = cmbStatus.SelectedItem?.ToString() ?? "Active";
             string notes = txtNotes.Text.Trim();
 
@@ -189,6 +223,13 @@ namespace Bus_Ticket_mgmt.Forms
                 return;
             }
 
+            if (string.IsNullOrWhiteSpace(driverEmail))
+            {
+                MessageBox.Show("Select an active Driver account before saving this bus.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cmbDriver.Focus();
+                return;
+            }
+
             // 8. Status validation
             if (string.IsNullOrWhiteSpace(status))
             {
@@ -198,48 +239,61 @@ namespace Bus_Ticket_mgmt.Forms
             }
 
             // Save / Update logic
-            if (_isEditMode && _existingBus != null)
+            try
             {
-                _existingBus.PlateNumber = plateNumber;
-                _existingBus.Manufacturer = manufacturer;
-                _existingBus.Model = model;
-                _existingBus.BusType = busType;
-                _existingBus.Capacity = capacity;
-                _existingBus.RegistrationDate = regDate;
-                _existingBus.RegistrationInfo = regInfo;
-                _existingBus.Status = status;
-                _existingBus.Notes = notes;
-
-                if (status == "Maintenance" || status == "Inactive")
+                if (_isEditMode && _existingBus != null)
                 {
-                    _existingBus.AssignedTrip = "None / Unavailable";
+                    _existingBus.PlateNumber = plateNumber;
+                    _existingBus.Manufacturer = manufacturer;
+                    _existingBus.Model = model;
+                    _existingBus.BusType = busType;
+                    _existingBus.Capacity = capacity;
+                    _existingBus.RegistrationDate = regDate;
+                    _existingBus.RegistrationInfo = regInfo;
+                    _existingBus.DriverEmail = driverEmail;
+                    _existingBus.Status = status;
+                    _existingBus.Notes = notes;
+
+                    if (status == "Maintenance" || status == "Inactive")
+                    {
+                        _existingBus.AssignedTrip = "None / Unavailable";
+                    }
+
+                    BusStore.Update(_existingBus);
+                    MessageBox.Show($"Bus '{busId}' ({manufacturer} {model}) updated successfully!", "Bus Updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                else
+                {
+                    Bus newBus = new Bus(
+                        busId: busId,
+                        plateNumber: plateNumber,
+                        manufacturer: manufacturer,
+                        model: model,
+                        busType: busType,
+                        capacity: capacity,
+                        regDate: regDate,
+                        regInfo: regInfo,
+                        status: status,
+                        assignedTrip: "None / Available",
+                        notes: notes,
+                        driverEmail: driverEmail
+                    );
+
+                    BusStore.Add(newBus);
+                    MessageBox.Show($"New bus '{newBus.BusId}' ({manufacturer} {model}) registered successfully!", "Bus Registered", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
 
-                BusStore.Update(_existingBus);
-                MessageBox.Show($"Bus '{busId}' ({manufacturer} {model}) updated successfully!", "Bus Updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                this.DialogResult = DialogResult.OK;
+                this.Close();
             }
-            else
+            catch (HttpRequestException ex)
             {
-                Bus newBus = new Bus(
-                    busId: busId,
-                    plateNumber: plateNumber,
-                    manufacturer: manufacturer,
-                    model: model,
-                    busType: busType,
-                    capacity: capacity,
-                    regDate: regDate,
-                    regInfo: regInfo,
-                    status: status,
-                    assignedTrip: "None / Available",
-                    notes: notes
-                );
-
-                BusStore.Add(newBus);
-                MessageBox.Show($"New bus '{newBus.BusId}' ({manufacturer} {model}) registered successfully!", "Bus Registered", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(ex.Message, "Bus Save Failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
-
-            this.DialogResult = DialogResult.OK;
-            this.Close();
+            catch (InvalidOperationException ex)
+            {
+                MessageBox.Show(ex.Message, "Bus Save Failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)

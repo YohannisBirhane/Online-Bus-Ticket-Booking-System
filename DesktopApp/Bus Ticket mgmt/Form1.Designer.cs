@@ -195,7 +195,7 @@ namespace Bus_Ticket_mgmt
             this.lblEmailLabel.Name = "lblEmailLabel";
             this.lblEmailLabel.Size = new System.Drawing.Size(126, 17);
             this.lblEmailLabel.TabIndex = 3;
-            this.lblEmailLabel.Text = "Email or Username";
+            this.lblEmailLabel.Text = "Email Address";
 
             // 
             // txtEmail
@@ -278,7 +278,7 @@ namespace Bus_Ticket_mgmt
             this.lblNoAccount.Name = "lblNoAccount";
             this.lblNoAccount.Size = new System.Drawing.Size(148, 17);
             this.lblNoAccount.TabIndex = 0;
-            this.lblNoAccount.Text = "Don't have an account? ";
+            this.lblNoAccount.Text = "Passenger registration is in the mobile app";
 
             // 
             // lblRegisterNow
@@ -292,7 +292,7 @@ namespace Bus_Ticket_mgmt
             this.lblRegisterNow.Name = "lblRegisterNow";
             this.lblRegisterNow.Size = new System.Drawing.Size(90, 17);
             this.lblRegisterNow.TabIndex = 1;
-            this.lblRegisterNow.Text = "Register Now";
+            this.lblRegisterNow.Text = "";
 
             // 
             // Form1

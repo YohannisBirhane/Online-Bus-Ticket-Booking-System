@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Net.Mail;
 using System.Text.RegularExpressions;
-using BusBooking.Api.Contracts;
+using BusTicketBooking.API.DTOs;
 
-namespace BusBooking.Api.Validation;
+namespace BusTicketBooking.API.Validation;
 
 public static class PassengerSignUpValidation
 {
@@ -34,7 +34,7 @@ public static class PassengerSignUpValidation
             return "Enter a valid email address.";
         }
 
-        if (phone is null)
+        if (string.IsNullOrEmpty(phone))
         {
             return "Enter a valid phone number with 7 to 20 digits.";
         }

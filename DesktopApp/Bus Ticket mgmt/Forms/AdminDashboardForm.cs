@@ -3,23 +3,34 @@ using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
 using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
 using System.Windows.Forms;
 using Bus_Ticket_mgmt.Data;
 using Bus_Ticket_mgmt.Models;
+using Bus_Ticket_mgmt.Services;
 
 namespace Bus_Ticket_mgmt.Forms
 {
     public partial class AdminDashboardForm : Form
     {
+        private readonly ApiClient _apiClient;
+        private readonly string _adminName;
         private bool isMaximized = false;
+        private bool _isUpdatingBookingRouteFilter;
+        private bool _isUpdatingTicketRouteFilter;
         private Panel panelSidebarNav = null!;
         private Panel panelSidebarBottom = null!;
         private Point normalLocation;
         private Size normalSize;
 
-        public AdminDashboardForm()
+        internal AdminDashboardForm(ApiClient apiClient, string adminName)
         {
+            _apiClient = apiClient;
+            _adminName = adminName;
+            ApiStoreRuntime.Configure(apiClient);
             InitializeComponent();
+            lblAdminName.Text = _adminName;
 
             if (lblPageSubHeading == null)
             {
@@ -41,6 +52,7 @@ namespace Bus_Ticket_mgmt.Forms
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
 
+            InitializeDriverManagement();
             InitializeCustomUI();
             SetupEvents();
             SetupUserManagementEvents();
@@ -48,17 +60,22 @@ namespace Bus_Ticket_mgmt.Forms
             SetupRouteManagementEvents();
             SetupBookingManagementEvents();
             SetupTicketManagementEvents();
+            SetupDriverManagementEvents();
 
             InitializeTripManagement();
             InitializePaymentManagement();
             InitializeSettingsManagement();
 
-            PopulateTripsTable();
-            PopulateUsersList();
-            PopulateBusesList();
-            PopulateRoutesList();
-            PopulateBookingsList();
-            PopulateTicketsList();
+            Shown += (s, e) => BeginInvoke(new Action(() =>
+            {
+                PopulateTripsTable();
+                PopulateUsersList();
+                PopulateBusesList();
+                PopulateRoutesList();
+                PopulateBookingsList();
+                PopulateTicketsList();
+                PopulateDriversList();
+            }));
         }
 
         private void InitializeCustomUI()
@@ -136,7 +153,7 @@ namespace Bus_Ticket_mgmt.Forms
             Button[] navButtonsList = new[]
             {
                 btnNavDashboard, btnNavUsers, btnNavBuses, btnNavRoutes, btnNavTrips,
-                btnNavBookings, btnNavTickets, btnNavPayments,
+                btnNavDrivers, btnNavTickets, btnNavPayments,
                 btnNavSettings
             };
 
@@ -163,7 +180,7 @@ namespace Bus_Ticket_mgmt.Forms
             btnNavBuses.Text = "🚌   Buses";
             btnNavRoutes.Text = "🗺️   Routes";
             btnNavTrips.Text = "📅   Trip Schedules";
-            btnNavBookings.Text = "📋   Bookings";
+            btnNavDrivers.Text = "🧑‍✈️   Driver Management";
             btnNavTickets.Text = "🎫   Tickets";
             btnNavPayments.Text = "💳   Payments";
             btnNavSettings.Text = "⚙️   Settings";
@@ -175,7 +192,7 @@ namespace Bus_Ticket_mgmt.Forms
             SetupSidebarButton(btnNavBuses);
             SetupSidebarButton(btnNavRoutes);
             SetupSidebarButton(btnNavTrips);
-            SetupSidebarButton(btnNavBookings);
+            SetupSidebarButton(btnNavDrivers);
             SetupSidebarButton(btnNavTickets);
             SetupSidebarButton(btnNavPayments);
             SetupSidebarButton(btnNavSettings);
@@ -183,7 +200,7 @@ namespace Bus_Ticket_mgmt.Forms
             // Quick actions buttons on dashboard
             btnQuickAddBus.Click += (s, e) => { ShowBusManagementView(); OpenAddBusDialog(); };
             btnQuickNewTrip.Click += (s, e) => { ShowTripManagementView(); OpenNewTripDialog(); };
-           
+
 
             // Sidebar right-edge divider line
             panelSidebar.Paint += (s, e) =>
@@ -218,7 +235,7 @@ namespace Bus_Ticket_mgmt.Forms
             btnNavBuses.Click += (s, e) => ShowBusManagementView();
             btnNavRoutes.Click += (s, e) => ShowRouteManagementView();
             btnNavTrips.Click += (s, e) => ShowTripManagementView();
-            btnNavBookings.Click += (s, e) => ShowBookingManagementView();
+            btnNavDrivers.Click += (s, e) => ShowDriverManagementView();
             btnNavTickets.Click += (s, e) => ShowTicketManagementView();
             btnNavPayments.Click += (s, e) => ShowPaymentManagementView();
             btnNavSettings.Click += (s, e) => ShowSettingsManagementView();
@@ -229,7 +246,7 @@ namespace Bus_Ticket_mgmt.Forms
             Button[] allNavButtons = new[]
             {
                 btnNavDashboard, btnNavUsers, btnNavBuses, btnNavRoutes, btnNavTrips,
-                btnNavBookings, btnNavTickets, btnNavPayments,
+                btnNavDrivers, btnNavTickets, btnNavPayments,
                 btnNavSettings
             };
 
@@ -240,7 +257,7 @@ namespace Bus_Ticket_mgmt.Forms
                 {
                     btn.BackColor = Color.FromArgb(226, 232, 240);
                     btn.ForeColor = Color.FromArgb(15, 23, 42);
-                    btn.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+                    btn.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
                     btn.FlatAppearance.BorderSize = 2;
                     btn.FlatAppearance.BorderColor = Color.FromArgb(15, 23, 42);
                 }
@@ -248,7 +265,7 @@ namespace Bus_Ticket_mgmt.Forms
                 {
                     btn.BackColor = Color.White;
                     btn.ForeColor = Color.FromArgb(30, 41, 59);
-                    btn.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+                    btn.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
                     btn.FlatAppearance.BorderSize = 2;
                     btn.FlatAppearance.BorderColor = Color.FromArgb(148, 163, 184);
                 }
@@ -264,10 +281,11 @@ namespace Bus_Ticket_mgmt.Forms
             panelRouteManagement.Visible = false;
             panelBookingManagement.Visible = false;
             panelTicketManagement.Visible = false;
+            if (panelDriverManagement != null) panelDriverManagement.Visible = false;
 
             if (panelTripManagement != null) panelTripManagement.Visible = false;
             if (panelPaymentManagement != null) panelPaymentManagement.Visible = false;
-            
+
             if (panelSettingsManagement != null) panelSettingsManagement.Visible = false;
         }
 
@@ -279,7 +297,7 @@ namespace Bus_Ticket_mgmt.Forms
             flowDashboard.BringToFront();
             SetActiveSidebarButton(btnNavDashboard);
             lblPageHeading.Text = "System Overview";
-            if (lblPageSubHeading != null) lblPageSubHeading.Text = "Welcome back, System Administrator. Here is today's transportation activity summary.";
+            if (lblPageSubHeading != null) lblPageSubHeading.Text = $"Welcome back, {_adminName}. Here is today's transportation activity summary.";
             PopulateTripsTable();
         }
 
@@ -290,7 +308,7 @@ namespace Bus_Ticket_mgmt.Forms
             panelUserManagement.BringToFront();
             SetActiveSidebarButton(btnNavUsers);
             lblPageHeading.Text = "User Account Management";
-            if (lblPageSubHeading != null) lblPageSubHeading.Text = "Manage system users, passengers, drivers, and assign roles & credentials.";
+            if (lblPageSubHeading != null) lblPageSubHeading.Text = "View system accounts and register or manage Ticket Officers. Passengers register in the mobile app.";
             PopulateUsersList();
         }
 
@@ -321,7 +339,6 @@ namespace Bus_Ticket_mgmt.Forms
             HideAllPanels();
             panelBookingManagement.Visible = true;
             panelBookingManagement.BringToFront();
-            SetActiveSidebarButton(btnNavBookings);
             lblPageHeading.Text = "Booking & Reservation Management";
             if (lblPageSubHeading != null) lblPageSubHeading.Text = "Manage passenger reservations, confirm booking references, and handle cancellations.";
             PopulateBookingsList();
@@ -343,7 +360,7 @@ namespace Bus_Ticket_mgmt.Forms
             // Add user
             btnAddUser.Click += (s, e) =>
             {
-                using (var dialog = new UserDialogForm())
+                using (var dialog = new UserDialogForm(_apiClient))
                 {
                     if (dialog.ShowDialog(this) == DialogResult.OK)
                     {
@@ -382,62 +399,68 @@ namespace Bus_Ticket_mgmt.Forms
             cmbStatusFilter.SelectedIndexChanged += (s, e) => PopulateUsersList();
         }
 
-        public void PopulateUsersList()
+        public async void PopulateUsersList()
         {
-            var allUsers = UserStore.GetAll();
-            string search = txtSearchUser.Text.Trim().ToLower();
             string selectedRole = cmbRoleFilter.SelectedItem?.ToString() ?? "All Roles";
             string selectedStatus = cmbStatusFilter.SelectedItem?.ToString() ?? "All Statuses";
-
-            var filtered = allUsers.Where(u =>
+            try
             {
-                // Search filter
-                bool matchesSearch = string.IsNullOrEmpty(search) ||
-                    u.UserId.ToLower().Contains(search) ||
-                    u.FullName.ToLower().Contains(search) ||
-                    u.Username.ToLower().Contains(search) ||
-                    u.Email.ToLower().Contains(search) ||
-                    u.Phone.ToLower().Contains(search);
+                var records = await _apiClient.GetAllUsersAsync(
+                    selectedRole == "All Roles" ? null : selectedRole,
+                    selectedStatus == "All Statuses" ? null : selectedStatus,
+                    txtSearchUser.Text.Trim());
+                var users = (records ?? new List<ApiUserDto>()).Select(record => new User(
+                    record.UserCode,
+                    record.FullName,
+                    record.Username,
+                    record.Email,
+                    record.Phone,
+                    record.Address,
+                    string.Empty,
+                    record.Role,
+                    record.Status,
+                    record.CreatedAt)).ToList();
 
-                // Role filter
-                bool matchesRole = selectedRole == "All Roles" || u.Role.Equals(selectedRole, StringComparison.OrdinalIgnoreCase);
+                lvUsers.BeginUpdate();
+                lvUsers.Items.Clear();
 
-                // Status filter
-                bool matchesStatus = selectedStatus == "All Statuses" || u.Status.Equals(selectedStatus, StringComparison.OrdinalIgnoreCase);
-
-                return matchesSearch && matchesRole && matchesStatus;
-            }).ToList();
-
-            lvUsers.BeginUpdate();
-            lvUsers.Items.Clear();
-
-            foreach (var user in filtered)
-            {
-                ListViewItem item = new ListViewItem(user.UserId);
-                item.SubItems.Add(user.FullName);
-                item.SubItems.Add(user.Username);
-                item.SubItems.Add(user.Email);
-                item.SubItems.Add(user.Phone);
-                item.SubItems.Add(user.Role);
-                item.SubItems.Add(user.Status);
-                item.SubItems.Add(user.CreatedDate.ToString("yyyy-MM-dd"));
-
-                // Status row color hint
-                if (user.Status == "Inactive")
+                foreach (var user in users)
                 {
-                    item.ForeColor = Color.FromArgb(148, 163, 184);
-                }
-                else if (user.Role == "Administrator")
-                {
-                    item.Font = new Font(lvUsers.Font, FontStyle.Bold);
+                    ListViewItem item = new ListViewItem(user.UserId);
+                    item.SubItems.Add(user.FullName);
+                    item.SubItems.Add(user.Username);
+                    item.SubItems.Add(user.Email);
+                    item.SubItems.Add(user.Phone);
+                    item.SubItems.Add(user.Role);
+                    item.SubItems.Add(user.Status);
+                    item.SubItems.Add(user.CreatedDate.ToString("yyyy-MM-dd"));
+
+                    if (user.Status == "Inactive")
+                    {
+                        item.ForeColor = Color.FromArgb(148, 163, 184);
+                    }
+                    else if (user.Role == "Administrator")
+                    {
+                        item.Font = new Font(lvUsers.Font, FontStyle.Bold);
+                    }
+
+                    item.Tag = user;
+                    lvUsers.Items.Add(item);
                 }
 
-                item.Tag = user;
-                lvUsers.Items.Add(item);
+                lvUsers.EndUpdate();
+                lblUserCount.Text = $"Showing {users.Count} accounts";
             }
-
-            lvUsers.EndUpdate();
-            lblUserCount.Text = $"Showing {filtered.Count} of {allUsers.Count} accounts";
+            catch (HttpRequestException ex)
+            {
+                lvUsers.Items.Clear();
+                lblUserCount.Text = "Could not load accounts";
+                MessageBox.Show(
+                    $"Unable to load user accounts from the API: {ex.Message}",
+                    "User List Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
 
         private User? GetSelectedUser()
@@ -458,7 +481,17 @@ namespace Bus_Ticket_mgmt.Forms
                 return;
             }
 
-            using (var dialog = new UserDialogForm(user))
+            if (!user.Role.Equals("Ticket Officer", StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show(
+                    "Only Ticket Officer accounts can be edited here. Passenger accounts are registered in the mobile app.",
+                    "Edit Not Available",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+
+            using (var dialog = new UserDialogForm(_apiClient, user))
             {
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
@@ -493,7 +526,7 @@ namespace Bus_Ticket_mgmt.Forms
             MessageBox.Show(details, $"Account Profile - {user.FullName}", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
-        private void ToggleSelectedUserStatus()
+        private async void ToggleSelectedUserStatus()
         {
             var user = GetSelectedUser();
             if (user == null)
@@ -510,13 +543,20 @@ namespace Bus_Ticket_mgmt.Forms
             var result = MessageBox.Show(prompt, "Confirm Status Change", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (result == DialogResult.Yes)
             {
-                UserStore.ToggleStatus(user.UserId);
-                PopulateUsersList();
-                MessageBox.Show($"Account for '{user.FullName}' is now {newStatus}.", "Status Updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                try
+                {
+                    await _apiClient.ToggleUserStatusAsync(user.UserId);
+                    PopulateUsersList();
+                    MessageBox.Show($"Account for '{user.FullName}' is now {newStatus}.", "Status Updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (HttpRequestException ex)
+                {
+                    MessageBox.Show($"Unable to update account status: {ex.Message}", "Update Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
 
-        private void ResetSelectedUserPassword()
+        private async void ResetSelectedUserPassword()
         {
             var user = GetSelectedUser();
             if (user == null)
@@ -525,7 +565,10 @@ namespace Bus_Ticket_mgmt.Forms
                 return;
             }
 
-            string tempPassword = "Pass@" + new Random().Next(1000, 9999);
+            string tempPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18))
+                .TrimEnd('=')
+                .Replace('+', 'A')
+                .Replace('/', 'B');
             var confirm = MessageBox.Show(
                 $"Reset password for '{user.FullName}' ({user.Username}) to temporary password:\n\n" +
                 $"Temporary Password: {tempPassword}\n\n" +
@@ -537,12 +580,19 @@ namespace Bus_Ticket_mgmt.Forms
 
             if (confirm == DialogResult.Yes)
             {
-                UserStore.ResetPassword(user.UserId, tempPassword);
-                MessageBox.Show($"Password has been reset successfully!\n\nProvide the user with their temporary password:\n{tempPassword}", "Password Reset Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                try
+                {
+                    await _apiClient.ResetUserPasswordAsync(user.UserId, tempPassword);
+                    MessageBox.Show($"Password has been reset successfully.\n\nProvide the user with their temporary password:\n{tempPassword}", "Password Reset Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (HttpRequestException ex)
+                {
+                    MessageBox.Show($"Unable to reset the password: {ex.Message}", "Password Reset Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
 
-        private void DeleteSelectedUser()
+        private async void DeleteSelectedUser()
         {
             var user = GetSelectedUser();
             if (user == null)
@@ -570,9 +620,16 @@ namespace Bus_Ticket_mgmt.Forms
 
             if (confirm == DialogResult.Yes)
             {
-                UserStore.Delete(user.UserId);
-                PopulateUsersList();
-                MessageBox.Show($"User account '{user.FullName}' ({user.UserId}) has been deleted.", "Account Deleted", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                try
+                {
+                    await _apiClient.DeleteUserAsync(user.UserId);
+                    PopulateUsersList();
+                    MessageBox.Show($"User account '{user.FullName}' ({user.UserId}) has been deleted.", "Account Deleted", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (HttpRequestException ex)
+                {
+                    MessageBox.Show($"Unable to delete the account: {ex.Message}", "Delete Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
 
@@ -1103,7 +1160,13 @@ namespace Bus_Ticket_mgmt.Forms
             cmbBookingStatusFilter.SelectedIndexChanged += (s, e) => PopulateBookingsList();
 
             // Route filter
-            cmbBookingRouteFilter.SelectedIndexChanged += (s, e) => PopulateBookingsList();
+            cmbBookingRouteFilter.SelectedIndexChanged += (s, e) =>
+            {
+                if (!_isUpdatingBookingRouteFilter)
+                {
+                    PopulateBookingsList();
+                }
+            };
 
             // Date filter
             chkEnableDateFilter.CheckedChanged += (s, e) =>
@@ -1133,12 +1196,12 @@ namespace Bus_Ticket_mgmt.Forms
 
         private void PopulateBookingsList()
         {
-            // 1. Refresh Summary Cards from BookingStore
-            int totalCount = BookingStore.GetTotalCount();
-            int confirmedCount = BookingStore.GetConfirmedCount();
-            int pendingCount = BookingStore.GetPendingCount();
-            int cancelledCount = BookingStore.GetCancelledCount();
-            int todayCount = BookingStore.GetTodayCount();
+            var allBookings = BookingStore.GetAll();
+            int totalCount = allBookings.Count;
+            int confirmedCount = allBookings.Count(booking => booking.BookingStatus == "Confirmed");
+            int pendingCount = allBookings.Count(booking => booking.BookingStatus == "Pending");
+            int cancelledCount = allBookings.Count(booking => booking.BookingStatus == "Cancelled");
+            int todayCount = allBookings.Count(booking => booking.BookingDate.Date == DateTime.Today);
 
             lblMetricTotalBookingsVal.Text = totalCount.ToString("N0");
             lblMetricTotalBookingsSub.Text = $"{confirmedCount} active passengers";
@@ -1164,14 +1227,22 @@ namespace Bus_Ticket_mgmt.Forms
             // 2. Synchronize route dropdown items if needed
             if (cmbBookingRouteFilter.Items.Count <= 1)
             {
-                cmbBookingRouteFilter.Items.Clear();
-                cmbBookingRouteFilter.Items.Add("All Routes / Trips");
-                var activeRoutes = RouteStore.GetAll();
-                foreach (var r in activeRoutes)
+                _isUpdatingBookingRouteFilter = true;
+                try
                 {
-                    cmbBookingRouteFilter.Items.Add($"{r.RouteId}: {r.RouteName}");
+                    cmbBookingRouteFilter.Items.Clear();
+                    cmbBookingRouteFilter.Items.Add("All Routes / Trips");
+                    var activeRoutes = RouteStore.GetAll();
+                    foreach (var r in activeRoutes)
+                    {
+                        cmbBookingRouteFilter.Items.Add($"{r.RouteId}: {r.RouteName}");
+                    }
+                    cmbBookingRouteFilter.SelectedIndex = 0;
                 }
-                cmbBookingRouteFilter.SelectedIndex = 0;
+                finally
+                {
+                    _isUpdatingBookingRouteFilter = false;
+                }
             }
 
             // 3. Filter Bookings
@@ -1181,7 +1252,6 @@ namespace Bus_Ticket_mgmt.Forms
             bool filterByDate = chkEnableDateFilter.Checked;
             DateTime targetDate = dtpBookingFilterDate.Value.Date;
 
-            var allBookings = BookingStore.GetAll();
             var filtered = allBookings.Where(b =>
             {
                 // Search condition
@@ -1478,7 +1548,13 @@ namespace Bus_Ticket_mgmt.Forms
             // Filters
             txtSearchTicketFilter.TextChanged += (s, e) => PopulateTicketsList();
             cmbTicketStatusFilter.SelectedIndexChanged += (s, e) => PopulateTicketsList();
-            cmbTicketRouteFilter.SelectedIndexChanged += (s, e) => PopulateTicketsList();
+            cmbTicketRouteFilter.SelectedIndexChanged += (s, e) =>
+            {
+                if (!_isUpdatingTicketRouteFilter)
+                {
+                    PopulateTicketsList();
+                }
+            };
             chkEnableTicketDateFilter.CheckedChanged += (s, e) =>
             {
                 dtpTicketFilterDate.Enabled = chkEnableTicketDateFilter.Checked;
@@ -1530,14 +1606,22 @@ namespace Bus_Ticket_mgmt.Forms
             // 2. Synchronize route dropdown items if needed
             if (cmbTicketRouteFilter.Items.Count <= 1)
             {
-                cmbTicketRouteFilter.Items.Clear();
-                cmbTicketRouteFilter.Items.Add("All Routes / Trips");
-                var activeRoutes = RouteStore.GetAll();
-                foreach (var r in activeRoutes)
+                _isUpdatingTicketRouteFilter = true;
+                try
                 {
-                    cmbTicketRouteFilter.Items.Add($"{r.RouteId}: {r.RouteName}");
+                    cmbTicketRouteFilter.Items.Clear();
+                    cmbTicketRouteFilter.Items.Add("All Routes / Trips");
+                    var activeRoutes = RouteStore.GetAll();
+                    foreach (var r in activeRoutes)
+                    {
+                        cmbTicketRouteFilter.Items.Add($"{r.RouteId}: {r.RouteName}");
+                    }
+                    cmbTicketRouteFilter.SelectedIndex = 0;
                 }
-                cmbTicketRouteFilter.SelectedIndex = 0;
+                finally
+                {
+                    _isUpdatingTicketRouteFilter = false;
+                }
             }
 
             // 3. Filter Tickets
@@ -1845,6 +1929,197 @@ namespace Bus_Ticket_mgmt.Forms
 
         #endregion
 
+        private static Panel BuildAdminPageHeader(
+            string titleText,
+            string subtitleText,
+            params Button[] rightButtons)
+        {
+            var header = new Panel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.White,
+                Padding = new Padding(24, 14, 24, 14)
+            };
+            header.Paint += (s, e) =>
+            {
+                using var pen = new Pen(Color.FromArgb(226, 232, 240), 1);
+                e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
+            };
+
+            var layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.White,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var textStack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 2,
+                BackColor = Color.White,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+            textStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            textStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            textStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            textStack.Controls.Add(new Label
+            {
+                Text = titleText,
+                Font = new Font("Segoe UI", 15f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42),
+                AutoSize = true,
+                Margin = new Padding(0, 0, 12, 4)
+            }, 0, 0);
+
+            textStack.Controls.Add(new Label
+            {
+                Text = subtitleText,
+                Font = new Font("Segoe UI", 9f),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                AutoSize = true,
+                Margin = new Padding(0, 0, 12, 0)
+            }, 0, 1);
+
+            layout.Controls.Add(textStack, 0, 0);
+
+            if (rightButtons.Length > 0)
+            {
+                var actionFlow = new FlowLayoutPanel
+                {
+                    AutoSize = true,
+                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                    FlowDirection = FlowDirection.LeftToRight,
+                    WrapContents = false,
+                    Anchor = AnchorStyles.Right,
+                    BackColor = Color.White,
+                    Margin = new Padding(8, 2, 0, 2)
+                };
+                foreach (var btn in rightButtons)
+                {
+                    btn.Margin = new Padding(8, 0, 0, 0);
+                    actionFlow.Controls.Add(btn);
+                }
+                layout.Controls.Add(actionFlow, 1, 0);
+            }
+
+            header.Controls.Add(layout);
+            return header;
+        }
+
+        private static (Panel Card, Label ValueLabel, Label SubtitleLabel) CreateAdminMetricCard(
+            string title,
+            string initialValue,
+            string subtitle,
+            Color accentColor)
+        {
+            var card = new Panel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.White,
+                Margin = new Padding(5, 0, 5, 0),
+                Padding = new Padding(16, 12, 12, 12)
+            };
+            card.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                var bounds = new Rectangle(0, 0, card.Width - 1, card.Height - 1);
+                using var path = CardPanel.GetRoundedRectanglePath(bounds, 8);
+                using var fill = new SolidBrush(Color.White);
+                using var border = new Pen(Color.FromArgb(226, 232, 240), 1);
+                e.Graphics.FillPath(fill, path);
+                e.Graphics.DrawPath(border, path);
+
+                using var accent = new SolidBrush(accentColor);
+                e.Graphics.FillRectangle(accent, 0, 12, 4, Math.Max(12, card.Height - 24));
+            };
+
+            var stack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 3,
+                BackColor = Color.White,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+            stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var lblTitle = new Label
+            {
+                Text = title,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 4)
+            };
+            var lblValue = new Label
+            {
+                Text = initialValue,
+                Font = new Font("Segoe UI", 14.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42),
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 4)
+            };
+            var lblSub = new Label
+            {
+                Text = subtitle,
+                Font = new Font("Segoe UI", 8.2f),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                AutoSize = true,
+                Margin = new Padding(0)
+            };
+
+            stack.Controls.Add(lblTitle, 0, 0);
+            stack.Controls.Add(lblValue, 0, 1);
+            stack.Controls.Add(lblSub, 0, 2);
+            card.Controls.Add(stack);
+
+            return (card, lblValue, lblSub);
+        }
+
+        private static Button CreateAdminActionButton(string text, bool isPrimary = false)
+        {
+            var btn = new Button
+            {
+                Text = text,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(14, 7, 14, 7),
+                MinimumSize = new Size(105, 36),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = isPrimary ? Color.FromArgb(15, 23, 42) : Color.FromArgb(241, 245, 249),
+                ForeColor = isPrimary ? Color.White : Color.FromArgb(30, 41, 59),
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            if (isPrimary) btn.FlatAppearance.BorderSize = 0;
+            else btn.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            return btn;
+        }
+
         private void LayoutSidebarButtons()
         {
             if (panelSidebarNav == null || panelSidebarBottom == null) return;
@@ -1852,7 +2127,7 @@ namespace Bus_Ticket_mgmt.Forms
             Button[] navButtons = new[]
             {
                 btnNavDashboard, btnNavUsers, btnNavBuses, btnNavRoutes, btnNavTrips,
-                btnNavBookings, btnNavTickets, btnNavPayments,
+                btnNavDrivers, btnNavTickets, btnNavPayments,
                 btnNavSettings
             };
 
@@ -1862,9 +2137,9 @@ namespace Bus_Ticket_mgmt.Forms
 
             int marginX = 14;
             int btnWidth = Math.Max(200, sideWidth - (marginX * 2));
-            int startY = 36;
-            int btnHeight = 60;
-            int constantSpacing = 20; // Increased button size and wider 20px gap
+            int startY = 30;
+            int btnHeight = 48;
+            int constantSpacing = 12;
 
             for (int i = 0; i < navButtons.Length; i++)
             {
@@ -1877,8 +2152,8 @@ namespace Bus_Ticket_mgmt.Forms
                 btn.FlatStyle = FlatStyle.Flat;
                 btn.FlatAppearance.BorderSize = 2;
                 btn.FlatAppearance.BorderColor = (btn == btnNavDashboard) ? Color.FromArgb(15, 23, 42) : Color.FromArgb(148, 163, 184);
-                btn.Padding = new Padding(20, 0, 0, 0);
-                btn.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+                btn.Padding = new Padding(18, 0, 0, 0);
+                btn.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
                 btn.TextAlign = ContentAlignment.MiddleLeft;
                 btn.Cursor = Cursors.Hand;
             }
@@ -2043,12 +2318,37 @@ namespace Bus_Ticket_mgmt.Forms
 
         }
 
-        private void btnNavBookings_Click(object sender, EventArgs e)
+        private void btnNavUsers_Click(object sender, EventArgs e)
         {
 
         }
 
-        private void btnNavUsers_Click(object sender, EventArgs e)
+        private void btnNavDashboard_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void lblPortalTitle_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void cardValidTickets_Paint(object sender, PaintEventArgs e)
+        {
+
+        }
+
+        private void btnNavUsers_Click_1(object sender, EventArgs e)
+        {
+
+        }
+
+        private void btnNavBuses_Click_1(object sender, EventArgs e)
+        {
+
+        }
+
+        private void lvTickets_SelectedIndexChanged(object sender, EventArgs e)
         {
 
         }
