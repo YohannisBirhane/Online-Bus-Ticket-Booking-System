@@ -141,6 +141,17 @@ class BookingRepository(private val apiService: ApiService = ApiService.create()
         )
     }
 
+    suspend fun verifyOfficerTicket(
+        token: String,
+        ticketNumber: String,
+        tripId: String? = null
+    ): Result<TicketVerificationResponse> = execute {
+        apiService.verifyOfficerTicket(
+            bearer(token),
+            VerifyTicketRequest(ticketNumber, tripId)
+        )
+    }
+
     suspend fun updateTripStatus(
         token: String,
         tripId: String,

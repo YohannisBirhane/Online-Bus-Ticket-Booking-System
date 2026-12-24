@@ -167,6 +167,8 @@ data class CreateTripRequest(
 data class PassengerTrip(
     @SerializedName("tripId")
     val tripId: String,
+    @SerializedName("routeId")
+    val routeId: Long = 0,
     @SerializedName("origin")
     val origin: String,
     @SerializedName("destination")
