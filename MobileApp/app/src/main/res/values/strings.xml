@@ -112,4 +112,12 @@
     <string name="save_status">Save Status</string>
     <string name="status_updated_format">Trip status updated to %1$s</string>
     <string name="trip_completed">Trip Completed</string>
+    <string name="forgot_password_button">Forgot password?</string>
+    <string name="forgot_password_title">Reset your password</string>
+    <string name="forgot_password_subtitle">Enter your registered email to receive a 6-digit verification code.</string>
+    <string name="send_reset_code">Send verification code</string>
+    <string name="reset_code_hint">6-digit verification code</string>
+    <string name="new_password_hint">New password</string>
+    <string name="reset_password_button">Reset password</string>
+    <string name="back_to_login">Back to sign in</string>
 </resources>
