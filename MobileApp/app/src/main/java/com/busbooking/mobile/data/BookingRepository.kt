@@ -206,7 +206,7 @@ class BookingRepository(private val apiService: ApiService = ApiService.create()
             }
         } catch (error: IOException) {
             Result.failure(IllegalStateException(
-                "Can't reach the booking API. Start the PC API and run adb reverse tcp:5000 tcp:5000.",
+                "Can't reach the booking API. Start the PC API and run adb reverse tcp:5014 tcp:5014.",
                 error
             ))
         } catch (error: JsonParseException) {
@@ -226,7 +226,7 @@ class BookingRepository(private val apiService: ApiService = ApiService.create()
             }
         } catch (error: IOException) {
             Result.failure(IllegalStateException(
-                "Can't reach the booking API. Start the PC API and run adb reverse tcp:5000 tcp:5000.",
+                "Can't reach the booking API. Start the PC API and run adb reverse tcp:5014 tcp:5014.",
                 error
             ))
         } catch (error: JsonParseException) {
