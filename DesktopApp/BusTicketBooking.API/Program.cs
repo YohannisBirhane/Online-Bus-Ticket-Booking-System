@@ -28,6 +28,9 @@ builder.Services.AddScoped<ISystemSettingsService, SystemSettingsService>();
 builder.Services.AddScoped<DatabaseInitializer>();
 builder.Services.AddScoped<IPasswordHasher<ScriptUser>, PasswordHasher<ScriptUser>>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+builder.Services.AddScoped<IMobileBookingService, MobileBookingService>();
+builder.Services.AddHostedService<TripReminderBackgroundService>();
 
 // 4. JWT Authentication
 var jwtSection = builder.Configuration.GetSection("Jwt");
@@ -79,6 +82,14 @@ else
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapGet("/health", async (ScriptDbContext dbContext, CancellationToken cancellationToken) =>
+{
+    var canConnect = await dbContext.Database.CanConnectAsync(cancellationToken);
+    return canConnect
+        ? Results.Ok(new { status = "ok", database = "connected" })
+        : Results.Json(new { status = "error", message = "The database is unavailable." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+});
 
 app.MapControllers();
 
