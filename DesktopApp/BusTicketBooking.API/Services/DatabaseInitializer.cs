@@ -19,7 +19,8 @@ public sealed class DatabaseInitializer(
         (UserRoles.Passenger, "Bus passenger"),
         (UserRoles.TicketOfficer, "Ticketing and boarding officer"),
         (UserRoles.Driver, "Bus driver"),
-        (UserRoles.BusManager, "Bus fleet manager")
+        (UserRoles.BusManager, "Bus fleet manager"),
+        (UserRoles.LineupManager, "Driver Lineup Manager for station arrivals and route queue")
     ];
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
