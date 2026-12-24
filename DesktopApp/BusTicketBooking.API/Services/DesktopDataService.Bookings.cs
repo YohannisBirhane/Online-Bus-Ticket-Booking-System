@@ -152,8 +152,8 @@ public sealed partial class DesktopDataService
     {
         var booking = await FindBookingAsync(code, cancellationToken);
         if (booking is null) return Failure<BookingRecordDto>(StatusCodes.Status404NotFound, "Booking not found.");
-        if (booking.BookingSeats.Any(seat => seat.Ticket?.TicketStatus == "Used"))
-            return Failure<BookingRecordDto>(StatusCodes.Status409Conflict, "A booking with used tickets cannot be cancelled.");
+        if (booking.BookingSeats.Any(seat => seat.Ticket?.TicketStatus is "Used" or "Scanned"))
+            return Failure<BookingRecordDto>(StatusCodes.Status409Conflict, "A booking with scanned or used tickets cannot be cancelled.");
         booking.BookingStatus = "Cancelled";
         booking.UpdatedAt = DateTime.UtcNow;
         foreach (var seat in booking.BookingSeats)
