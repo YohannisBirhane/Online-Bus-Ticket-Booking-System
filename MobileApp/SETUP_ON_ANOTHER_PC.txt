@@ -37,7 +37,7 @@ can connect to the database and insert into dbo.Roles and dbo.Users.
 ------------------------------
 
 The default connection string in
-BusBooking.Api\appsettings.json targets:
+DesktopApp\BusBooking.Api\appsettings.json targets:
 
   (localdb)\MSSQLLocalDB
   Database: BusTicketManagementDB
@@ -50,7 +50,7 @@ database permissions.
 To create the initial Admin and Driver users, run this once from the
 repository root in an interactive PowerShell terminal:
 
-  dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj -- --seed-staff
+  dotnet run --project .\DesktopApp\BusBooking.Api\BusBooking.Api.csproj -- --seed-staff
 
 The local prompt requests their names, emails, Ethiopian phone numbers, and
 passwords. Password input is hidden; only password hashes are stored. It also
@@ -60,7 +60,7 @@ command exits after creating both accounts; then start the API normally.
 
 Open PowerShell at the repository root and run:
 
-  dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj
+  dotnet run --project .\DesktopApp\BusBooking.Api\BusBooking.Api.csproj
 
 Keep this PowerShell window open while testing. On the PC, open:
 

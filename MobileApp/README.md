@@ -61,7 +61,7 @@ must be `+251` followed by exactly nine digits. The schema has no gender
 column, so the form does not ask for or send gender. Public signup always
 assigns the Passenger role; users cannot select a privileged role.
 
-The small .NET API in `..\BusBooking.Api` is the only component that connects
+The small .NET API in `..\DesktopApp\BusBooking.Api` is the only component that connects
 to SQL Server. It uses the current Windows user's integrated authentication to
 connect to `(localdb)\MSSQLLocalDB`, stores PBKDF2 password hashes, and ensures
 the Passenger, Driver, and Admin rows exist in `dbo.Roles`. Login verifies the
@@ -77,7 +77,7 @@ dashboard with the user's name.
 Run this once from the repository root in an interactive PowerShell terminal:
 
 ```powershell
-dotnet run --project .\BusBooking.Api\BusBooking.Api.csproj -- --seed-staff
+dotnet run --project .\DesktopApp\BusBooking.Api\BusBooking.Api.csproj -- --seed-staff
 ```
 
 The local prompt asks for the Admin and Driver names, emails, Ethiopian phone
@@ -90,7 +90,7 @@ finished; start the API normally afterward.
 
 ### Run on an Android phone with wireless debugging
 
-The API is in `..\BusBooking.Api`, outside this Android project. It runs on
+The API is in `..\DesktopApp\BusBooking.Api`, outside this Android project. It runs on
 the PC and is the only component that connects to SQL Server LocalDB. Keep the
 phone and PC on the same Wi-Fi network and enable **Wireless debugging** on the
 phone (Android 11 or later).
@@ -100,7 +100,7 @@ phone (Android 11 or later).
    demo accounts, and does not save the password in the repository:
 
    ```powershell
-   .\BusBooking.Api\start-demo-api.ps1
+   .\DesktopApp\BusBooking.Api\start-demo-api.ps1
    ```
 
    The API listens on the PC's loopback address, `127.0.0.1:5000`. Its startup
