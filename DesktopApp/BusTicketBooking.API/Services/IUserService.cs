@@ -5,7 +5,10 @@ namespace BusTicketBooking.API.Services;
 public interface IUserService
 {
     Task<AuthResponseDto> RegisterAsync(RegisterDto dto);
+    Task<ServiceResult<SignUpResponse>> RegisterMobilePassengerAsync(PassengerSignUpRequest request, CancellationToken cancellationToken = default);
     Task<AuthResponseDto> LoginAsync(LoginDto dto);
+    Task<ServiceResult<BasicApiResponse>> RequestPasswordResetAsync(ForgotPasswordDto dto, CancellationToken cancellationToken = default);
+    Task<ServiceResult<BasicApiResponse>> ResetPasswordWithCodeAsync(ResetPasswordWithCodeDto dto, CancellationToken cancellationToken = default);
     Task<ServiceResult<UserAuthDto>> GetProfileAsync(string userIdentifier);
     Task<ServiceResult<ProfileDetailsDto>> GetProfileDetailsAsync(string userIdentifier);
     Task<ServiceResult<ProfileDetailsDto>> UpdateProfileAsync(string userIdentifier, UpdateProfileDto dto);
