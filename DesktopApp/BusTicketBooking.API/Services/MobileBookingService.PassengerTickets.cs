@@ -205,7 +205,7 @@ public sealed partial class MobileBookingService
             INNER JOIN dbo.Routes r ON r.route_id = t.route_id
             INNER JOIN dbo.Buses b ON b.bus_id = t.bus_id
             INNER JOIN dbo.BusLevels bl ON bl.bus_level_id = b.bus_level_id
-            WHERE bk.passenger_id = @passengerId AND tk.ticket_status IN ('Issued', 'Used')
+            WHERE bk.passenger_id = @passengerId AND tk.ticket_status IN ('Issued', 'Used', 'Scanned')
             ORDER BY tk.issued_at DESC;
             """;
         command.Parameters.Add("@passengerId", SqlDbType.UniqueIdentifier).Value = passengerId;
@@ -388,9 +388,10 @@ public sealed partial class MobileBookingService
             throw new BookingConflictException("This ticket is already cancelled.");
         }
 
-        if (string.Equals(ticketInfo.TicketStatus, "Used", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(ticketInfo.TicketStatus, "Used", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(ticketInfo.TicketStatus, "Scanned", StringComparison.OrdinalIgnoreCase))
         {
-            throw new BookingConflictException("A boarded or used ticket cannot be cancelled.");
+            throw new BookingConflictException("A scanned or boarded ticket cannot be cancelled.");
         }
 
         if (!string.Equals(ticketInfo.TicketStatus, "Issued", StringComparison.OrdinalIgnoreCase))
