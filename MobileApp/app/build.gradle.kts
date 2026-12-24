@@ -1,3 +1,6 @@
+import java.net.Inet4Address
+import java.net.NetworkInterface
+
 plugins {
     alias(libs.plugins.android.application)
 }
@@ -5,6 +8,7 @@ plugins {
 android {
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 
     namespace = "com.busbooking.mobile"
@@ -20,6 +24,22 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val detectedHostUrls = runCatching {
+            NetworkInterface.getNetworkInterfaces().toList()
+                .filter { iface ->
+                    iface.isUp && !iface.isLoopback && !iface.isVirtual &&
+                        !iface.displayName.contains("Npcap", ignoreCase = true) &&
+                        !iface.displayName.contains("Hyper-V", ignoreCase = true)
+                }
+                .flatMap { it.inetAddresses.toList() }
+                .filterIsInstance<Inet4Address>()
+                .map { it.hostAddress }
+                .filter { !it.startsWith("127.") && !it.startsWith("169.254.") }
+                .distinct()
+                .joinToString(",") { "http://$it:5014/" }
+        }.getOrDefault("")
+        buildConfigField("String", "FALLBACK_BASE_URLS", "\"$detectedHostUrls\"")
     }
 
     buildTypes {
@@ -34,9 +54,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-    buildFeatures {
-        viewBinding = true
     }
 }
 
